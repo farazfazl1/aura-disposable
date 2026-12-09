@@ -5,6 +5,7 @@ import { createClient } from "@supabase/supabase-js"
 import { ArrowLeft, Loader2 } from "lucide-react"
 import { useCart } from "@/components/cart/CartProvider"
 import CheckoutRecommendations from "@/components/cart/CheckoutRecommendations"
+import PayKingsTestPanel from "@/components/cart/PayKingsTestPanel"
 import { useToast } from "@/hooks/use-toast"
 import { MINIMUM_ORDER_TOTAL, PERMANENT_DISCOUNT_PERCENT } from "@/lib/pricing"
 
@@ -218,6 +219,8 @@ export default function CheckoutForm({ onBack, onComplete }: CheckoutFormProps) 
               </div>
             </div>
           </div>
+
+          <PayKingsTestPanel />
 
           <CheckoutRecommendations />
 
