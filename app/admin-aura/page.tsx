@@ -16,6 +16,8 @@ type PurchaseRequest = {
   status?: "pending" | "out_for_delivery" | "delivered"
   delivery_note?: string
   quantity?: number
+  paykings_order_id?: string | null
+  paykings_transaction_id?: string | null
 }
 
 type BasketLineItem = {
@@ -34,6 +36,8 @@ type BasketOrderNote = {
   volumeSubtotal?: number
   permanentDiscount?: number
   discountPercent?: number
+  shipping?: number
+  tax?: number
   items: BasketLineItem[]
 }
 
@@ -292,6 +296,15 @@ const AdminPage = () => {
                         {basket ? "Basket Order" : "Product"}
                       </p>
                       <p className="text-xl font-semibold">{request.product_name}</p>
+                      {request.paykings_transaction_id && (
+                        <div className="mt-2 grid gap-1">
+                          <span className="w-fit rounded bg-green-50 px-2 py-1 text-xs font-semibold text-green-800">Paid via PayKings</span>
+                          <span className="text-xs text-[#657068]">Transaction {request.paykings_transaction_id}</span>
+                          {request.paykings_order_id && (
+                            <span className="break-all text-xs text-[#657068]">{request.paykings_order_id}</span>
+                          )}
+                        </div>
+                      )}
                     </div>
                     <div className="flex items-center gap-2">
                       <select
@@ -348,6 +361,8 @@ const AdminPage = () => {
                             Permanent {basket.discountPercent ?? 30}% discount: −{currency.format(basket.permanentDiscount)}
                           </span>
                         )}
+                        {typeof basket.shipping === "number" && <span>Delivery: {currency.format(basket.shipping)}</span>}
+                        {typeof basket.tax === "number" && <span>Sales tax: {currency.format(basket.tax)}</span>}
                         <span className="font-bold">Total: {currency.format(basket.subtotal)}</span>
                       </div>
                     </div>

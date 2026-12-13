@@ -1,11 +1,12 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { Minus, Plus, ShoppingBag, Trash2 } from "lucide-react"
 import { useCart } from "@/components/cart/CartProvider"
 import CheckoutForm from "@/components/cart/CheckoutForm"
+import type { PayKingsCheckout } from "@/lib/paykings-checkout"
 import {
   MAX_ORDER_QUANTITY,
   MINIMUM_ORDER_TOTAL,
@@ -45,26 +46,51 @@ export default function BasketDrawer() {
     clearBasket,
   } = useCart()
   const [view, setView] = useState<"basket" | "checkout">("basket")
+  const [checkout, setCheckout] = useState<PayKingsCheckout | null>(null)
   const amountToMinimum = Math.max(0, MINIMUM_ORDER_TOTAL - total)
   const meetsMinimumOrder = amountToMinimum === 0
+
+  useEffect(() => {
+    if (!isBasketOpen) return
+    const controller = new AbortController()
+    fetch("/api/checkout/paykings", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Checkout returned an error")
+        const settings = await response.json() as PayKingsCheckout
+        if (!controller.signal.aborted) setCheckout(settings)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setCheckout({ mode: "unavailable" })
+      })
+    return () => controller.abort()
+  }, [isBasketOpen])
+
+  const paymentHint = checkout?.mode === "test" ? "Checkout uses PayKings test mode."
+    : checkout?.mode === "live" ? "Pay securely by card."
+    : checkout?.mode === "manual" ? "Pay the courier at the door." : ""
 
   return (
     <Sheet
       open={isBasketOpen}
       onOpenChange={(open) => {
         setBasketOpen(open)
-        if (!open) setView("basket")
+        if (!open) {
+          setView("basket")
+          setCheckout(null)
+        }
       }}
     >
       <SheetContent
         side="right"
         className="flex h-full w-full flex-col border-[#dfe5df] bg-[#f7f6f2] p-0 text-[#17201b] sm:max-w-md"
       >
-        {view === "checkout" ? (
+        {view === "checkout" && checkout ? (
           <CheckoutForm
+            checkout={checkout}
             onBack={() => setView("basket")}
             onComplete={() => {
               setView("basket")
+              setCheckout(null)
               setBasketOpen(false)
             }}
           />
@@ -224,8 +250,12 @@ export default function BasketDrawer() {
                     </div>
                     <div className="flex items-end justify-between gap-4 border-t border-[#eef0ea] pt-3">
                       <div>
-                        <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#657068]">Total</p>
-                        <p className="mt-1 text-xs text-[#89938c]">Shipping and taxes calculated at checkout</p>
+                        <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#657068]">
+                          {checkout?.mode === "live" ? "Subtotal" : "Total"}
+                        </p>
+                        <p className="mt-1 text-xs text-[#89938c]">
+                          {checkout?.mode === "test" ? "PayKings test total" : "Shipping and taxes calculated at checkout"}
+                        </p>
                       </div>
                       <div className="text-right">
                         {baseSubtotal > total && <p className="text-xs text-[#89938c] line-through">{currency.format(baseSubtotal)}</p>}
@@ -236,15 +266,16 @@ export default function BasketDrawer() {
                   <button
                     type="button"
                     onClick={() => setView("checkout")}
-                    disabled={!meetsMinimumOrder}
+                    disabled={!meetsMinimumOrder || !checkout}
                     className="mt-5 w-full rounded-full bg-[#17201b] px-6 py-3.5 text-sm font-bold text-white transition-colors hover:bg-[#33423a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#17201b] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-[#aeb7b0] disabled:text-white/80"
                   >
-                    {meetsMinimumOrder
+                    {!checkout ? "Checking checkout…" : meetsMinimumOrder
                       ? `Checkout · ${currency.format(total)}`
                       : `Add ${currency.format(amountToMinimum)} more`}
                   </button>
                   <p className="mt-2 text-center text-[11px] leading-5 text-[#657068]">
-                    Minimum order is {currency.format(MINIMUM_ORDER_TOTAL)} after discounts. Pay the courier at the door.
+                    Minimum order is {currency.format(MINIMUM_ORDER_TOTAL)} after discounts.
+                    {paymentHint && ` ${paymentHint}`}
                   </p>
                   <button
                     type="button"

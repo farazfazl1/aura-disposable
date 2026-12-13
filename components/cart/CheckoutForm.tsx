@@ -1,14 +1,18 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { createClient } from "@supabase/supabase-js"
-import { ArrowLeft, Loader2 } from "lucide-react"
+import { ArrowLeft, CircleCheck, Loader2 } from "lucide-react"
 import { useCart } from "@/components/cart/CartProvider"
 import CheckoutRecommendations from "@/components/cart/CheckoutRecommendations"
+import PayKingsCardFields, { type PayKingsCardHandle } from "@/components/cart/PayKingsCardFields"
+import { SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { useToast } from "@/hooks/use-toast"
+import { calculateCheckoutTotal, noCheckoutCharges, type PayKingsCheckout, type PayKingsResult } from "@/lib/paykings-checkout"
 import { MINIMUM_ORDER_TOTAL, PERMANENT_DISCOUNT_PERCENT } from "@/lib/pricing"
 
 type CheckoutFormProps = {
+  checkout: PayKingsCheckout
   onBack: () => void
   onComplete: () => void
 }
@@ -26,11 +30,14 @@ const supabase = supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supa
 const emailPattern = "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
 const phonePattern = "^\\+?1?\\s?\\(?[2-9]\\d{2}\\)?[\\s.\\-]?\\d{3}[\\s.\\-]?\\d{4}$"
 const minIntervalMs = 60000
+const checkoutUrl = "/api/checkout/paykings"
+
+type PaymentAttempt = { id: string; basket: string }
 
 const inputClass =
   "w-full rounded-xl border border-[#cbd6cd] bg-[#f7f6f2] px-4 py-3 text-[#17201b] placeholder:text-[#98a39b] focus:outline-none focus:ring-2 focus:ring-[#6f42c1]/20"
 
-export default function CheckoutForm({ onBack, onComplete }: CheckoutFormProps) {
+export default function CheckoutForm({ checkout, onBack, onComplete }: CheckoutFormProps) {
   const {
     items,
     totalItems,
@@ -47,17 +54,143 @@ export default function CheckoutForm({ onBack, onComplete }: CheckoutFormProps) 
   const [email, setEmail] = useState("")
   const [phone, setPhone] = useState("")
   const [address, setAddress] = useState("")
+  const [billingZip, setBillingZip] = useState("")
   const [deliveryArea, setDeliveryArea] = useState("orange-county")
   const [honeypot, setHoneypot] = useState("")
   const [error, setError] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [cardReady, setCardReady] = useState(false)
+  const [paymentAttempt, setPaymentAttempt] = useState<PaymentAttempt | null>(null)
+  const [receipt, setReceipt] = useState<PayKingsResult | null>(null)
+  const cardFields = useRef<PayKingsCardHandle>(null)
+  const submittingPayment = useRef(false)
+  const testMode = checkout.mode === "test"
+  const online = checkout.mode === "test" || checkout.mode === "live" ? checkout : null
+  const attemptStorageKey = testMode ? "aura-paykings-test-attempt" : "aura-paykings-live-attempt"
+  const checkoutTotal = calculateCheckoutTotal(Math.round(total * 100), online?.charges ?? noCheckoutCharges)
 
   const isEligible = deliveryArea === "orange-county"
   const meetsMinimumOrder = total >= MINIMUM_ORDER_TOTAL
   const totalSavings = baseSubtotal - total
+  const basket = JSON.stringify(items.map((item) => [item.id, item.quantity]))
+
+  useEffect(() => {
+    try {
+      const saved = window.sessionStorage.getItem(attemptStorageKey)
+      if (!saved) return
+      const attempt = JSON.parse(saved) as Partial<PaymentAttempt>
+      if (typeof attempt.id === "string" && typeof attempt.basket === "string") {
+        setPaymentAttempt({ id: attempt.id, basket: attempt.basket })
+      }
+    } catch {
+      // The order shown in this tab is still available while checkout is open.
+    }
+  }, [attemptStorageKey])
+
+  function rememberPaymentAttempt(attempt: PaymentAttempt | null) {
+    if (attempt) window.sessionStorage.setItem(attemptStorageKey, JSON.stringify(attempt))
+    else window.sessionStorage.removeItem(attemptStorageKey)
+    setPaymentAttempt(attempt)
+  }
+
+  function showPaymentResult(result: PayKingsResult, attempt: PaymentAttempt) {
+    if (result.status === "processing" || result.status === "unknown") {
+      setError(`Order ${result.orderId} is awaiting payment confirmation. Check its status before trying again.`)
+      return
+    }
+
+    rememberPaymentAttempt(null)
+    if (result.status === "approved") {
+      if (attempt.basket === basket) clearBasket()
+      setReceipt(result)
+    } else {
+      setError(result.status === "declined"
+        ? "PayKings declined the payment. Check the card details and try again."
+        : "PayKings could not process the payment. Check the card details and try again.")
+    }
+  }
+
+  function checkPayment(attempt: PaymentAttempt) {
+    return fetch(`${checkoutUrl}?attemptId=${encodeURIComponent(attempt.id)}`, { cache: "no-store" })
+  }
+
+  async function submitPaymentOrder() {
+    if (submittingPayment.current) return
+    submittingPayment.current = true
+    setIsSubmitting(true)
+    setError("")
+    let paymentSent = false
+
+    try {
+      if (paymentAttempt) {
+        const status = await checkPayment(paymentAttempt)
+        if (status.status === 404) {
+          rememberPaymentAttempt(null)
+          setError("The order was not found. Enter your card details to try again.")
+          return
+        }
+        if (!status.ok) throw new Error("The order status is unavailable. Try checking again.")
+        showPaymentResult(await status.json() as PayKingsResult, paymentAttempt)
+        return
+      }
+
+      const paymentToken = await cardFields.current?.requestToken()
+      if (!paymentToken) throw new Error("The card fields are not ready.")
+      const attempt = { id: crypto.randomUUID(), basket }
+      rememberPaymentAttempt(attempt)
+      paymentSent = true
+
+      const response = await fetch(checkoutUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          attemptId: attempt.id,
+          paymentToken,
+          name,
+          email,
+          phone,
+          address,
+          deliveryArea,
+          expectedAmountCents: checkoutTotal.totalCents,
+          billingZip: billingZip.trim() || undefined,
+          items: items.map(({ slug, format, color, quantity }) => ({ slug, format, color, quantity })),
+        }),
+      })
+      if ([400, 403, 404, 413].includes(response.status)) {
+        rememberPaymentAttempt(null)
+        const result = await response.json() as { error?: string }
+        setError(result.error ?? "Check the order details and try again.")
+        return
+      }
+      if (!response.ok) throw new Error("The order status is unavailable.")
+      let result = await response.json() as PayKingsResult
+      if (!testMode && result.status === "processing") {
+        for (let retry = 0; retry < 4 && result.status === "processing"; retry++) {
+          await new Promise((resolve) => setTimeout(resolve, 1250))
+          const status = await checkPayment(attempt)
+          if (!status.ok) break
+          result = await status.json() as PayKingsResult
+        }
+      }
+      showPaymentResult(result, attempt)
+    } catch (failure) {
+      setError(paymentSent
+        ? "Checkout could not confirm the payment result. Check the same order before trying again."
+        : failure instanceof Error ? failure.message : "Online payment is unavailable.")
+    } finally {
+      submittingPayment.current = false
+      setIsSubmitting(false)
+    }
+  }
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (paymentAttempt) {
+      await submitPaymentOrder()
+      return
+    }
+    if (checkout.mode === "unavailable") return
+
     if (!isEligible) {
       setError("We can only fulfill orders within Orange County.")
       return
@@ -70,7 +203,7 @@ export default function CheckoutForm({ onBack, onComplete }: CheckoutFormProps) 
       setError(`Minimum order is ${currency.format(MINIMUM_ORDER_TOTAL)} after discounts.`)
       return
     }
-    if (!supabase) {
+    if (!online && !supabase) {
       setError("Checkout is not configured yet. Please contact Aura to place your order.")
       return
     }
@@ -81,7 +214,7 @@ export default function CheckoutForm({ onBack, onComplete }: CheckoutFormProps) 
     const now = Date.now()
     const last =
       typeof window !== "undefined" ? window.localStorage.getItem("basketOrderLastSubmitted") : null
-    if (last && now - Number(last) < minIntervalMs) {
+    if (!online && last && now - Number(last) < minIntervalMs) {
       setError("Please wait a moment before placing another order.")
       return
     }
@@ -95,6 +228,12 @@ export default function CheckoutForm({ onBack, onComplete }: CheckoutFormProps) 
       setError("Enter a valid US phone number.")
       return
     }
+
+    if (online) {
+      await submitPaymentOrder()
+      return
+    }
+    if (!supabase) return
 
     setIsSubmitting(true)
     setError("")
@@ -147,12 +286,35 @@ export default function CheckoutForm({ onBack, onComplete }: CheckoutFormProps) 
     })
   }
 
+  if (receipt) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center px-6 py-10 text-center">
+        <CircleCheck size={44} className="mb-4 text-[#087f5b]" aria-hidden="true" />
+        <SheetTitle className="text-2xl font-black text-[#17201b]">{testMode ? "Test payment approved" : "Payment confirmed"}</SheetTitle>
+        <SheetDescription className="sr-only">PayKings confirmed the order payment.</SheetDescription>
+        <p className="mt-2 text-sm text-[#536057]">{currency.format(receipt.amountCents / 100)} · {testMode ? "PayKings test mode" : "PayKings"}</p>
+        <div className="mt-5 w-full rounded-2xl border border-[#dfe5df] bg-[#fffefa] p-4">
+          <p className="text-xs font-semibold text-[#536057]">{testMode ? "Test order" : "Order reference"}</p>
+          <p className="mt-1 break-all font-mono text-xs font-medium text-[#17201b]">{receipt.orderId}</p>
+        </div>
+        <button
+          type="button"
+          onClick={onComplete}
+          className="mt-6 w-full rounded-full bg-[#17201b] px-5 py-3 text-sm font-bold text-white"
+        >
+          Continue shopping
+        </button>
+      </div>
+    )
+  }
+
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-3 border-b border-[#dfe5df] px-6 pb-5 pt-7">
         <button
           type="button"
           onClick={onBack}
+          disabled={isSubmitting}
           className="rounded-full p-2 text-[#46554c] transition-colors hover:bg-[#eef1ea] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6f42c1]/40"
           aria-label="Back to basket"
         >
@@ -160,11 +322,12 @@ export default function CheckoutForm({ onBack, onComplete }: CheckoutFormProps) 
         </button>
         <div>
           <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.2em] text-[#a16207]">Aura store</p>
-          <h2 className="text-2xl font-black uppercase tracking-[-0.04em] text-[#17201b]">Checkout</h2>
+          <SheetTitle className="text-2xl font-black uppercase tracking-[-0.04em] text-[#17201b]">Checkout</SheetTitle>
+          <SheetDescription className="sr-only">Review your basket and enter delivery details.</SheetDescription>
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+      <form onSubmit={handleSubmit} noValidate={Boolean(paymentAttempt)} className="flex min-h-0 flex-1 flex-col">
         <div className="flex-1 overflow-y-auto px-6 py-5">
           <div className="mb-4 rounded-2xl border border-[#c9b4e8] bg-[#17201b] p-4 text-white shadow-[0_14px_40px_rgba(23,32,27,0.18)]">
             <div className="flex items-center justify-between gap-3">
@@ -212,9 +375,19 @@ export default function CheckoutForm({ onBack, onComplete }: CheckoutFormProps) 
                 <span>Permanent {PERMANENT_DISCOUNT_PERCENT}% discount</span>
                 <span className="font-bold">−{currency.format(permanentDiscount)}</span>
               </div>
+              {checkout.mode === "live" && (<>
+                <div className="flex justify-between gap-3 text-[#657068]">
+                  <span>Delivery</span>
+                  <span>{currency.format(checkoutTotal.shippingCents / 100)}</span>
+                </div>
+                <div className="flex justify-between gap-3 text-[#657068]">
+                  <span>Sales tax</span>
+                  <span>{currency.format(checkoutTotal.taxCents / 100)}</span>
+                </div>
+              </>)}
               <div className="flex justify-between gap-3 border-t border-[#eef0ea] pt-2 font-bold text-[#17201b]">
                 <span>Total</span>
-                <span>{currency.format(total)}</span>
+                <span>{currency.format(checkoutTotal.totalCents / 100)}</span>
               </div>
             </div>
           </div>
@@ -222,8 +395,11 @@ export default function CheckoutForm({ onBack, onComplete }: CheckoutFormProps) 
           <CheckoutRecommendations />
 
           <p className="mb-4 rounded-xl border border-[#e6c970] bg-[#fff7dc] p-3 text-xs leading-5 text-[#805b0b]">
-            Payment is not collected online — you&apos;ll pay the courier at the door. We currently deliver within Orange
-            County, CA. Minimum order is {currency.format(MINIMUM_ORDER_TOTAL)} after discounts.
+            {testMode && "PayKings is in test mode. Use test card details. "}
+            {checkout.mode === "live" && "Card payments are processed by PayKings. "}
+            {checkout.mode === "manual" && <>Payment is not collected online — you&apos;ll pay the courier at the door. </>}
+            {checkout.mode === "unavailable" && "Online payment is temporarily unavailable. "}
+            We currently deliver within Orange County, CA. Minimum order is {currency.format(MINIMUM_ORDER_TOTAL)} after discounts.
           </p>
 
           <div className="hidden">
@@ -320,8 +496,22 @@ export default function CheckoutForm({ onBack, onComplete }: CheckoutFormProps) 
             </div>
           </div>
 
+          {online && !paymentAttempt && (
+            <>
+              {online.billingZipRequired && (
+                <div className="mt-4 grid gap-1.5">
+                  <label className="text-sm font-medium text-[#536057]" htmlFor="checkout-billing-zip">Card billing ZIP code</label>
+                  <input id="checkout-billing-zip" name="billingZip" required value={billingZip}
+                    onChange={(event) => setBillingZip(event.target.value)} className={inputClass}
+                    autoComplete="billing postal-code" inputMode="numeric" pattern="[0-9]{5}(?:-[0-9]{4})?" />
+                </div>
+              )}
+              <PayKingsCardFields ref={cardFields} tokenizationKey={online.tokenizationKey} testMode={testMode} onReady={setCardReady} />
+            </>
+          )}
+
           {error && (
-            <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+            <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
               {error}
             </div>
           )}
@@ -330,14 +520,20 @@ export default function CheckoutForm({ onBack, onComplete }: CheckoutFormProps) 
         <div className="border-t border-[#dfe5df] bg-[#fffefa] px-6 py-5">
           <button
             type="submit"
-            disabled={isSubmitting || !isEligible || !meetsMinimumOrder}
+            disabled={isSubmitting || (!paymentAttempt && (
+              checkout.mode === "unavailable" || !isEligible || !meetsMinimumOrder || Boolean(online && !cardReady)
+            ))}
             className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#17201b] px-6 py-3.5 text-sm font-bold text-white transition-colors hover:bg-[#33423a] disabled:cursor-not-allowed disabled:opacity-55"
           >
             {isSubmitting ? (
               <>
                 <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-                Placing order…
+                {online || paymentAttempt ? "Checking payment…" : "Placing order…"}
               </>
+            ) : paymentAttempt ? (
+              "Check payment status"
+            ) : online ? (
+              <>{testMode ? "PayKings test payment" : "Pay with card"} · {currency.format(checkoutTotal.totalCents / 100)}</>
             ) : (
               <>Place order · {currency.format(total)}</>
             )}
