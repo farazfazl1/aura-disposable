@@ -13,4 +13,8 @@ The Aura production host is `auradisposable.com`. Netlify deploys the site from 
 
 The payment response reserves the order and starts confirmation. A signed PayKings event for an actual sale creates the fulfillment order. The dashboard shows its PayKings order and transaction references. Removing the live enable flag pauses new card payments while leaving status checks and confirmations available.
 
+Checkout collects street, city, state, and ZIP for delivery. Customers can use that address for card billing or enter a separate billing address. PayKings receives the billing and shipping fields, and Aura stores the delivery address on the order.
+
 The loopback development checkout still uses the local PayKings test settings and the SQLite test ledger.
+
+To stage the production connection locally, place the five connection variables in `.env.production.local` with `PAYKINGS_LIVE_ENABLED=0`. Use the Netlify steps above to save the production values and activate checkout once the delivery and tax rules are confirmed.

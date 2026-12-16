@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto"
 import { NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
+import { checkoutAddressSchema, deliveryAddressSchema, formatCheckoutAddress, zipCodeSchema } from "@/lib/checkout-address"
 import { getPayKingsCheckout, isPayKingsLiveHost, isPayKingsTestHost, submitPayKingsPayment } from "@/lib/paykings"
 import { calculateCheckoutTotal, type PayKingsOrder, type PayKingsResult } from "@/lib/paykings-checkout"
 import { findPayKingsLiveOrder, reservePayKingsLiveOrder, storePayKingsLiveResponse } from "@/lib/paykings-live"
@@ -17,11 +18,12 @@ const checkoutSchema = z.object({
   attemptId: attemptIdSchema,
   paymentToken: z.string().trim().min(1).max(256),
   expectedAmountCents: z.number().int().positive().optional(),
-  billingZip: z.string().trim().regex(/^\d{5}(?:-\d{4})?$/).optional(),
+  billingZip: zipCodeSchema.optional(),
+  billingAddress: checkoutAddressSchema.optional(),
   name: z.string().trim().min(1).max(120),
   email: z.string().trim().email().max(254),
   phone: z.string().trim().regex(phone).max(35),
-  address: z.string().trim().min(1).max(300),
+  address: z.union([deliveryAddressSchema, z.string().trim().min(1).max(300)]),
   deliveryArea: z.literal("orange-county"),
   items: z.array(z.object({
     slug: z.string().trim().toLowerCase().min(1).max(80),
@@ -103,7 +105,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Check the delivery details and basket, then try again." }, { status: 400 })
   }
 
-  const { attemptId, paymentToken, expectedAmountCents, billingZip, items, ...customer } = parsed.data
+  const { attemptId, paymentToken, expectedAmountCents, billingZip, billingAddress, items, ...customer } = parsed.data
+  const deliveryAddress = typeof customer.address === "string" ? undefined : customer.address
+  const cardAddress = billingAddress ?? deliveryAddress
   const quantity = items.reduce((sum, item) => sum + item.quantity, 0)
   if (quantity > MAX_ORDER_QUANTITY) {
     return NextResponse.json({ error: `An order can contain up to ${MAX_ORDER_QUANTITY} items.` }, { status: 400 })
@@ -117,7 +121,7 @@ export async function POST(request: NextRequest) {
   if (mode === "live" && totals.totalCents !== expectedAmountCents) {
     return NextResponse.json({ error: "The order total changed. Reopen checkout to review the amount." }, { status: 400 })
   }
-  if (checkout.billingZipRequired && !billingZip) {
+  if (checkout.billingZipRequired && !cardAddress && !billingZip) {
     return NextResponse.json({ error: "Enter the ZIP code for the card billing address." }, { status: 400 })
   }
 
@@ -141,9 +145,16 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "One of the selected products or variants is unavailable." }, { status: 400 })
   }
 
-  const testOrder = { customer, items: validLines, pricing, currency: "USD" }
-  const orderDetails = mode === "test" ? testOrder : {
-    ...testOrder,
+  const order = {
+    customer: typeof customer.address === "string"
+      ? customer
+      : { ...customer, address: formatCheckoutAddress(customer.address) },
+    items: validLines,
+    pricing,
+    currency: "USD",
+  }
+  const orderDetails = mode === "test" ? { ...order, deliveryAddress } : {
+    ...order,
     quantity,
     totals,
     productName: validLines.map((line) => `${line.quantity}× ${line.name} ${line.format}${line.color ? ` ${line.color}` : ""}`).join(", "),
@@ -155,14 +166,16 @@ export async function POST(request: NextRequest) {
       shipping: totals.shippingCents / 100,
       tax: totals.taxCents / 100,
       subtotal: totals.totalCents / 100,
+      deliveryAddress,
       items: validLines.map((line) => ({ ...line, lineTotal: line.unitPrice * line.quantity })),
     }),
   }
   const serializedOrder = JSON.stringify(orderDetails)
-  const fingerprint = createHash("sha256").update(serializedOrder).digest("hex")
+  const fingerprintPayload = billingAddress ? JSON.stringify({ ...orderDetails, billingAddress }) : serializedOrder
+  const fingerprint = createHash("sha256").update(fingerprintPayload).digest("hex")
   const amountCents = totals.totalCents
   const orderId = `AURA-${randomUUID()}`
-  const paymentInput = { apiKey, orderId, totals, paymentToken, mode, billingZip }
+  const paymentInput = { apiKey, orderId, totals, paymentToken, mode, billingZip, billingAddress: cardAddress, deliveryAddress }
 
   try {
     if (mode === "live") {

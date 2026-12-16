@@ -10,5 +10,6 @@ logs
 yarn-error.log
 npm-debug.log
 .env.local
+.env.production.local
 .env
 .vercel

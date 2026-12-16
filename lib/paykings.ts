@@ -1,4 +1,5 @@
 import { z } from "zod"
+import type { CheckoutAddress } from "@/lib/checkout-address"
 import { noCheckoutCharges, type PayKingsCheckout } from "@/lib/paykings-checkout"
 
 export const payKingsOrderId = /^AURA-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
@@ -64,6 +65,8 @@ export async function submitPayKingsPayment({
   paymentToken,
   mode,
   billingZip,
+  billingAddress,
+  deliveryAddress,
 }: {
   apiKey: string
   orderId: string
@@ -71,6 +74,8 @@ export async function submitPayKingsPayment({
   paymentToken: string
   mode: "test" | "live"
   billingZip?: string
+  billingAddress?: CheckoutAddress
+  deliveryAddress?: CheckoutAddress
 }) {
   const body = new URLSearchParams({
     security_key: apiKey,
@@ -82,7 +87,22 @@ export async function submitPayKingsPayment({
     customer_receipt: "false",
   })
   if (mode === "test") body.set("test_mode", "enabled")
-  if (billingZip) body.set("zip", billingZip)
+  if (billingAddress) {
+    body.set("address1", billingAddress.street)
+    body.set("city", billingAddress.city)
+    body.set("state", billingAddress.state)
+    body.set("zip", billingAddress.zipCode)
+    body.set("country", "US")
+  } else if (billingZip) {
+    body.set("zip", billingZip)
+  }
+  if (deliveryAddress) {
+    body.set("shipping_address1", deliveryAddress.street)
+    body.set("shipping_city", deliveryAddress.city)
+    body.set("shipping_state", deliveryAddress.state)
+    body.set("shipping_zip", deliveryAddress.zipCode)
+    body.set("shipping_country", "US")
+  }
   if (totals.taxCents) body.set("tax", (totals.taxCents / 100).toFixed(2))
   if (totals.shippingCents) body.set("shipping", (totals.shippingCents / 100).toFixed(2))
 

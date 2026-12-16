@@ -4,10 +4,12 @@ import { useEffect, useRef, useState } from "react"
 import { createClient } from "@supabase/supabase-js"
 import { ArrowLeft, CircleCheck, Loader2 } from "lucide-react"
 import { useCart } from "@/components/cart/CartProvider"
+import CheckoutAddressFields from "@/components/cart/CheckoutAddressFields"
 import CheckoutRecommendations from "@/components/cart/CheckoutRecommendations"
 import PayKingsCardFields, { type PayKingsCardHandle } from "@/components/cart/PayKingsCardFields"
 import { SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { useToast } from "@/hooks/use-toast"
+import { checkoutAddressSchema, deliveryAddressSchema, formatCheckoutAddress, type CheckoutAddress } from "@/lib/checkout-address"
 import { calculateCheckoutTotal, noCheckoutCharges, type PayKingsCheckout, type PayKingsResult } from "@/lib/paykings-checkout"
 import { MINIMUM_ORDER_TOTAL, PERMANENT_DISCOUNT_PERCENT } from "@/lib/pricing"
 
@@ -31,6 +33,7 @@ const emailPattern = "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
 const phonePattern = "^\\+?1?\\s?\\(?[2-9]\\d{2}\\)?[\\s.\\-]?\\d{3}[\\s.\\-]?\\d{4}$"
 const minIntervalMs = 60000
 const checkoutUrl = "/api/checkout/paykings"
+const emptyAddress: CheckoutAddress = { street: "", city: "", state: "", zipCode: "" }
 
 type PaymentAttempt = { id: string; basket: string }
 
@@ -53,8 +56,9 @@ export default function CheckoutForm({ checkout, onBack, onComplete }: CheckoutF
   const [name, setName] = useState("")
   const [email, setEmail] = useState("")
   const [phone, setPhone] = useState("")
-  const [address, setAddress] = useState("")
-  const [billingZip, setBillingZip] = useState("")
+  const [deliveryAddress, setDeliveryAddress] = useState<CheckoutAddress>({ ...emptyAddress, state: "CA" })
+  const [billingAddress, setBillingAddress] = useState<CheckoutAddress>(emptyAddress)
+  const [sameBillingAddress, setSameBillingAddress] = useState(true)
   const [deliveryArea, setDeliveryArea] = useState("orange-county")
   const [honeypot, setHoneypot] = useState("")
   const [error, setError] = useState("")
@@ -149,10 +153,10 @@ export default function CheckoutForm({ checkout, onBack, onComplete }: CheckoutF
           name,
           email,
           phone,
-          address,
+          address: deliveryAddress,
+          billingAddress: sameBillingAddress ? undefined : billingAddress,
           deliveryArea,
           expectedAmountCents: checkoutTotal.totalCents,
-          billingZip: billingZip.trim() || undefined,
           items: items.map(({ slug, format, color, quantity }) => ({ slug, format, color, quantity })),
         }),
       })
@@ -229,7 +233,17 @@ export default function CheckoutForm({ checkout, onBack, onComplete }: CheckoutF
       return
     }
 
+    const delivery = deliveryAddressSchema.safeParse(deliveryAddress)
+    if (!delivery.success) {
+      setError("Enter a valid street address, city, and ZIP code for delivery in California.")
+      return
+    }
+
     if (online) {
+      if (!sameBillingAddress && !checkoutAddressSchema.safeParse(billingAddress).success) {
+        setError("Enter the street address, city, state, and ZIP code for your card.")
+        return
+      }
       await submitPaymentOrder()
       return
     }
@@ -257,7 +271,7 @@ export default function CheckoutForm({ checkout, onBack, onComplete }: CheckoutF
       name: name.trim(),
       email: emailValue,
       phone: phoneValue,
-      address: address.trim(),
+      address: formatCheckoutAddress(delivery.data),
       quantity: totalItems,
       status: "pending",
       delivery_note: JSON.stringify({
@@ -266,6 +280,7 @@ export default function CheckoutForm({ checkout, onBack, onComplete }: CheckoutF
         permanentDiscount,
         discountPercent: PERMANENT_DISCOUNT_PERCENT,
         subtotal: total,
+        deliveryAddress: delivery.data,
         items: lineItems,
       }),
     })
@@ -462,20 +477,7 @@ export default function CheckoutForm({ checkout, onBack, onComplete }: CheckoutF
                 placeholder="+1 555 123 4567"
               />
             </div>
-            <div className="grid gap-1.5">
-              <label className="text-sm font-medium text-[#536057]" htmlFor="checkout-address">
-                Delivery address
-              </label>
-              <input
-                id="checkout-address"
-                name="address"
-                required
-                value={address}
-                onChange={(event) => setAddress(event.target.value)}
-                className={inputClass}
-                placeholder="Street, City, State, ZIP"
-              />
-            </div>
+            <CheckoutAddressFields kind="shipping" address={deliveryAddress} onChange={setDeliveryAddress} inputClass={inputClass} />
             <div className="grid gap-1.5">
               <label className="text-sm font-medium text-[#536057]" htmlFor="checkout-area">
                 Delivery area
@@ -498,14 +500,21 @@ export default function CheckoutForm({ checkout, onBack, onComplete }: CheckoutF
 
           {online && !paymentAttempt && (
             <>
-              {online.billingZipRequired && (
-                <div className="mt-4 grid gap-1.5">
-                  <label className="text-sm font-medium text-[#536057]" htmlFor="checkout-billing-zip">Card billing ZIP code</label>
-                  <input id="checkout-billing-zip" name="billingZip" required value={billingZip}
-                    onChange={(event) => setBillingZip(event.target.value)} className={inputClass}
-                    autoComplete="billing postal-code" inputMode="numeric" pattern="[0-9]{5}(?:-[0-9]{4})?" />
-                </div>
-              )}
+              <div className="mt-4 grid gap-4">
+                <label className="flex items-start gap-2 text-sm font-medium text-[#536057]">
+                  <input
+                    type="checkbox"
+                    name="sameBillingAddress"
+                    checked={sameBillingAddress}
+                    onChange={(event) => setSameBillingAddress(event.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-[#6f42c1]"
+                  />
+                  Billing address is the same as delivery
+                </label>
+                {!sameBillingAddress && (
+                  <CheckoutAddressFields kind="billing" address={billingAddress} onChange={setBillingAddress} inputClass={inputClass} />
+                )}
+              </div>
               <PayKingsCardFields ref={cardFields} tokenizationKey={online.tokenizationKey} testMode={testMode} onReady={setCardReady} />
             </>
           )}
