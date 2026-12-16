@@ -93,16 +93,15 @@ const AdminPage = () => {
 
   useEffect(() => {
     if (!userId) return
-    const channel = supabase
-      .channel(`admin-orders-${userId}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "purchase_requests" },
-        () => setRefreshVersion((version) => version + 1)
-      )
-      .subscribe()
+
+    const refreshVisibleOrders = () => {
+      if (document.visibilityState === "visible") setRefreshVersion((version) => version + 1)
+    }
+    const interval = window.setInterval(refreshVisibleOrders, 30_000)
+    document.addEventListener("visibilitychange", refreshVisibleOrders)
     return () => {
-      void supabase.removeChannel(channel)
+      window.clearInterval(interval)
+      document.removeEventListener("visibilitychange", refreshVisibleOrders)
     }
   }, [userId])
 
