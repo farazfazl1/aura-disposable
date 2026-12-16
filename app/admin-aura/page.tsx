@@ -360,8 +360,15 @@ const AdminPage = () => {
                             Permanent {basket.discountPercent ?? 30}% discount: −{currency.format(basket.permanentDiscount)}
                           </span>
                         )}
-                        {typeof basket.shipping === "number" && <span>Delivery: {currency.format(basket.shipping)}</span>}
-                        {typeof basket.tax === "number" && <span>Sales tax: {currency.format(basket.tax)}</span>}
+                        {typeof basket.shipping === "number" && basket.shipping > 0 && (
+                          <span>Delivery: {currency.format(basket.shipping)}</span>
+                        )}
+                        {basket.shipping === 0 && (request.status === "pending" || !request.status) && (
+                          <span>Arrange delivery with the customer.</span>
+                        )}
+                        {typeof basket.tax === "number" && basket.tax > 0 && (
+                          <span>Sales tax: {currency.format(basket.tax)}</span>
+                        )}
                         <span className="font-bold">Total: {currency.format(basket.subtotal)}</span>
                       </div>
                     </div>

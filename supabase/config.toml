@@ -1,0 +1,6 @@
+project_id = "aura-disposable"
+
+[functions.aura-paykings]
+# PayKings authenticates webhooks with a signature. Checkout sessions are anonymous.
+verify_jwt = false
+import_map = "./functions/aura-paykings/deno.json"

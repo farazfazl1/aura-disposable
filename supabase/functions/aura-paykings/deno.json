@@ -1,0 +1,15 @@
+{
+  "imports": {
+    "@/lib/aura-project": "../../../lib/aura-project.ts",
+    "@/lib/checkout-address": "../../../lib/checkout-address.ts",
+    "@/lib/paykings": "../../../lib/paykings.ts",
+    "@/lib/paykings-checkout": "../../../lib/paykings-checkout.ts",
+    "@/lib/paykings-handler": "../../../lib/paykings-handler.ts",
+    "@/lib/paykings-live": "../../../lib/paykings-live.ts",
+    "@/lib/paykings-webhook": "../../../lib/paykings-webhook.ts",
+    "@/lib/pricing": "../../../lib/pricing.ts",
+    "@/lib/storeCatalog": "../../../lib/storeCatalog.ts",
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2.97.0",
+    "zod": "npm:zod@3.24.1"
+  }
+}

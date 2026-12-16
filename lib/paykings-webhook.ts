@@ -1,4 +1,3 @@
-import { createHmac, timingSafeEqual } from "node:crypto"
 import { z } from "zod"
 import { payKingsOrderId, payKingsTransactionId } from "@/lib/paykings"
 
@@ -20,11 +19,17 @@ const sale = z.object({
   }),
 })
 
-export function verifyPayKingsSignature(body: Buffer, header: string | null, key: string) {
+async function verifyPayKingsSignature(body: Uint8Array, header: string | null, key: string) {
   const signature = header?.match(/^\s*t=([^,\s]{1,128})\s*,\s*s=([a-f0-9]{64})\s*$/i)
   if (!signature) return false
-  const expected = createHmac("sha256", key).update(signature[1]).update(".").update(body).digest()
-  return timingSafeEqual(expected, Buffer.from(signature[2], "hex"))
+  const encoder = new TextEncoder()
+  const prefix = encoder.encode(`${signature[1]}.`)
+  const message = new Uint8Array(prefix.length + body.length)
+  message.set(prefix)
+  message.set(body, prefix.length)
+  const received = Uint8Array.from(signature[2].match(/../g)!, (byte) => Number.parseInt(byte, 16))
+  const hmac = await crypto.subtle.importKey("raw", encoder.encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["verify"])
+  return crypto.subtle.verify("HMAC", hmac, received, message)
 }
 
 export function parsePayKingsLiveSale(payload: unknown) {
@@ -51,4 +56,42 @@ export function parsePayKingsLiveSale(payload: unknown) {
     amountCents,
     currency: payment.currency,
   } as const
+}
+
+type LiveSale = Extract<ReturnType<typeof parsePayKingsLiveSale>, { status: "sale" }>
+
+export async function receivePayKingsWebhook(
+  request: Request,
+  key: string | undefined,
+  confirm: (sale: LiveSale) => Promise<"approved" | "not_found" | "mismatch">,
+) {
+  if (!key) return Response.json({ error: "Webhook is unavailable." }, { status: 404 })
+
+  const body = new Uint8Array(await request.arrayBuffer())
+  if (body.length > 256_000) return Response.json({ error: "Webhook is too large." }, { status: 413 })
+  if (!await verifyPayKingsSignature(body, request.headers.get("webhook-signature"), key)) {
+    return Response.json({ error: "Invalid webhook signature." }, { status: 401 })
+  }
+
+  let payload: unknown
+  try {
+    payload = JSON.parse(new TextDecoder().decode(body))
+  } catch {
+    return Response.json({ error: "Invalid webhook body." }, { status: 400 })
+  }
+  const sale = parsePayKingsLiveSale(payload)
+  if (sale.status === "ignored") return new Response(null, { status: 204 })
+  if (sale.status === "invalid") return Response.json({ error: "Invalid PayKings sale event." }, { status: 400 })
+
+  try {
+    const result = await confirm(sale)
+    if (result === "mismatch") {
+      console.error("PayKings payment mismatch", { orderId: sale.orderId, transactionId: sale.transactionId })
+      return Response.json({ error: "Payment does not match the order." }, { status: 409 })
+    }
+    return new Response(null, { status: 204 })
+  } catch {
+    console.error("PayKings order confirmation failed", { orderId: sale.orderId })
+    return Response.json({ error: "Order confirmation is temporarily unavailable." }, { status: 503 })
+  }
 }

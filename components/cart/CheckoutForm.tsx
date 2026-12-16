@@ -383,12 +383,14 @@ export default function CheckoutForm({ checkout, onBack, onComplete }: CheckoutF
               {checkout.mode === "live" && (<>
                 <div className="flex justify-between gap-3 text-[#657068]">
                   <span>Delivery</span>
-                  <span>{currency.format(checkoutTotal.shippingCents / 100)}</span>
+                  <span>{checkoutTotal.shippingCents ? currency.format(checkoutTotal.shippingCents / 100) : "Arranged after checkout"}</span>
                 </div>
-                <div className="flex justify-between gap-3 text-[#657068]">
-                  <span>Sales tax</span>
-                  <span>{currency.format(checkoutTotal.taxCents / 100)}</span>
-                </div>
+                {checkoutTotal.taxCents > 0 && (
+                  <div className="flex justify-between gap-3 text-[#657068]">
+                    <span>Sales tax</span>
+                    <span>{currency.format(checkoutTotal.taxCents / 100)}</span>
+                  </div>
+                )}
               </>)}
               <div className="flex justify-between gap-3 border-t border-[#eef0ea] pt-2 font-bold text-[#17201b]">
                 <span>Total</span>

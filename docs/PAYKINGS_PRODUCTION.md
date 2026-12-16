@@ -1,20 +1,29 @@
-# PayKings production checkout
+# Aura PayKings checkout
 
-The Aura production host is `auradisposable.com`. Netlify deploys the site from `main`.
+The store and admin panel deploy to `auradisposable.com` from the GitHub `main` branch. The Supabase Edge Function `aura-paykings` processes checkout requests and confirms payment events. The site forwards requests to the function, so the URL shown to PayKings remains `https://auradisposable.com/api/webhooks/paykings`.
 
-1. Apply [the checkout migration](../supabase/migrations/20261213121500_paykings_checkout.sql) to the Supabase project that contains Aura's `purchase_requests` table.
-2. Set the following variables for the Production context in **Netlify → Project configuration → Environment variables**. They are read by Netlify Functions.
-   - `SUPABASE_URL` (or the existing `NEXT_PUBLIC_SUPABASE_URL`) and `SUPABASE_SECRET_KEY` (or `SUPABASE_SERVICE_ROLE_KEY`) for that Supabase project.
+## Deployment
+
+1. Apply the SQL migrations in [supabase/migrations](../supabase/migrations) to Aura's project.
+2. Deploy the [Edge Function](../supabase/functions/aura-paykings/index.ts) to the Aura Supabase project. The checked-in function configuration disables the legacy JWT check. The webhook handler verifies the PayKings signature and the checkout handler validates the order against the server-side product catalog and pricing.
+3. Set these values in **Supabase → Edge Functions → Secrets**.
    - `PAYKINGS_LIVE_API_KEY` with API permission and `PAYKINGS_LIVE_TOKENIZATION_KEY` with Tokenization permission for Aura's merchant account.
    - `PAYKINGS_WEBHOOK_SIGNING_KEY` from **PayKings → Options → Settings → Webhooks**.
-   - `PAYKINGS_LIVE_CHECKOUT` as JSON with the approved `shippingCents`, `taxBasisPoints` and `taxShipping` values. Include `billingZipRequired: true` if PayKings requires the card billing ZIP. Use a single tax rate only if it applies across the supported delivery area.
-3. Configure the merchant's `transaction.sale.success` event at `https://auradisposable.com/api/webhooks/paykings`. Keep the API key, signing key and Supabase secret in server-side secret settings.
-4. Confirm the account can run USD card sales via Collect.js and the Payment API, and confirm the gateway's Test Mode has been turned off. Set `PAYKINGS_LIVE_ENABLED=1` for Production and redeploy. Verify an authorized payment in PayKings and check the same reference and amount in the Aura order panel.
+   - `PAYKINGS_LIVE_CHECKOUT` with this project's approved pricing policy as shown below. The basket total is the amount charged. Aura arranges delivery with the customer after checkout.
+   - `PAYKINGS_LIVE_ENABLED` set to `0` while verifying the deployment.
+4. Publish the site changes through GitHub `main`. Confirm the PayKings `transaction.sale.success` subscription uses the URL above. An unsigned POST should receive `401`.
+5. Confirm production credentials and merchant Test Mode. Set `PAYKINGS_LIVE_ENABLED=1` to enable card checkout. Verify a customer-authorized real payment, the successful webhook delivery, and the matching amount and transaction reference in the Aura order panel.
 
-The payment response reserves the order and starts confirmation. A signed PayKings event for an actual sale creates the fulfillment order. The dashboard shows its PayKings order and transaction references. Removing the live enable flag pauses new card payments while leaving status checks and confirmations available.
+```json
+{"shippingCents":0,"taxBasisPoints":0,"taxShipping":false}
+```
 
-Checkout collects street, city, state, and ZIP for delivery. Customers can use that address for card billing or enter a separate billing address. PayKings receives the billing and shipping fields, and Aura stores the delivery address on the order.
+The function uses the modern server key provided by Supabase in `SUPABASE_SECRET_KEYS`. Keep payment credentials in the Supabase project secrets.
 
-The loopback development checkout still uses the local PayKings test settings and the SQLite test ledger.
+## Order handling
 
-To stage the production connection locally, place the five connection variables in `.env.production.local` with `PAYKINGS_LIVE_ENABLED=0`. Use the Netlify steps above to save the production values and activate checkout once the delivery and tax rules are confirmed.
+A sale starts an order in the payment ledger. A signed PayKings event for an actual sale creates the fulfillment order. Repeated events confirm the same order. The admin panel shows its order and payment references. Set `PAYKINGS_LIVE_ENABLED=0` to pause new payments while allowing status checks and webhook confirmation for existing orders.
+
+Checkout collects street, city, state, and ZIP for delivery. Customers can use that address for billing or enter a separate billing address. Aura stores the delivery address and the admin uses the customer's contact details to arrange delivery.
+
+The loopback development checkout uses the existing local PayKings test settings and SQLite test ledger.

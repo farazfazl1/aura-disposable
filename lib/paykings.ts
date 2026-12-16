@@ -1,10 +1,11 @@
 import { z } from "zod"
+import { auraOrigin } from "@/lib/aura-project"
 import type { CheckoutAddress } from "@/lib/checkout-address"
 import { noCheckoutCharges, type PayKingsCheckout } from "@/lib/paykings-checkout"
 
 export const payKingsOrderId = /^AURA-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
 export const payKingsTransactionId = /^[1-9]\d{0,24}$/
-const liveHost = "auradisposable.com"
+const liveHost = new URL(auraOrigin).hostname
 const loopbackHost = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i
 const endpoint = "https://paykings.transactiongateway.com/api/transact.php"
 const unknown = { status: "unknown", transactionId: null, responseCode: null } as const
@@ -24,13 +25,7 @@ export function isPayKingsTestHost(host: string | null) {
   return process.env.NODE_ENV === "development" && loopbackHost.test(host ?? "")
 }
 
-export function getPayKingsLiveDbConfig() {
-  const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL
-  const secret = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY
-  return url && secret ? { url, secret } : null
-}
-
-export function getPayKingsCheckout(host: string | null): PayKingsCheckout {
+export function getPayKingsTestCheckout(host: string | null): PayKingsCheckout {
   if (isPayKingsTestHost(host)) {
     const tokenizationKey = process.env.NEXT_PUBLIC_PAYKINGS_TEST_TOKENIZATION_KEY
     if (process.env.PAYKINGS_TEST_API_KEY && tokenizationKey) {
@@ -38,18 +33,20 @@ export function getPayKingsCheckout(host: string | null): PayKingsCheckout {
     }
   }
 
-  if (!isPayKingsLiveHost(host) || process.env.PAYKINGS_LIVE_ENABLED !== "1") {
-    return { mode: "manual" }
-  }
+  return { mode: "manual" }
+}
 
-  const tokenizationKey = process.env.PAYKINGS_LIVE_TOKENIZATION_KEY
-  if (!process.env.PAYKINGS_LIVE_API_KEY || !tokenizationKey ||
-      !process.env.PAYKINGS_WEBHOOK_SIGNING_KEY || !getPayKingsLiveDbConfig()) {
+export function getPayKingsLiveCheckout(env: (name: string) => string | undefined, databaseReady: boolean): PayKingsCheckout {
+  if (env("PAYKINGS_LIVE_ENABLED") !== "1") return { mode: "manual" }
+
+  const tokenizationKey = env("PAYKINGS_LIVE_TOKENIZATION_KEY")
+  if (!env("PAYKINGS_LIVE_API_KEY") || !tokenizationKey ||
+      !env("PAYKINGS_WEBHOOK_SIGNING_KEY") || !databaseReady) {
     return { mode: "unavailable" }
   }
 
   try {
-    const rules = checkoutRules.safeParse(JSON.parse(process.env.PAYKINGS_LIVE_CHECKOUT ?? "null"))
+    const rules = checkoutRules.safeParse(JSON.parse(env("PAYKINGS_LIVE_CHECKOUT") ?? "null"))
     if (!rules.success) return { mode: "unavailable" }
     const { billingZipRequired, ...charges } = rules.data
     return { mode: "live", tokenizationKey, charges, billingZipRequired }
