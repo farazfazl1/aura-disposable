@@ -3,6 +3,7 @@ import { auraOrigin } from "@/lib/aura-project"
 import { getPayKingsLiveCheckout } from "@/lib/paykings"
 import { readPayKingsCheckout, startPayKingsCheckout } from "@/lib/paykings-handler"
 import { payKingsLiveOrders } from "@/lib/paykings-live"
+import { handlePayKingsPaymentTest } from "@/lib/paykings-payment-test"
 import { receivePayKingsWebhook } from "@/lib/paykings-webhook"
 
 declare const Deno: {
@@ -23,6 +24,16 @@ function projectDatabase() {
 
 async function handleRequest(request: Request) {
   const url = new URL(request.url)
+  if (url.pathname.endsWith("/aura-paykings/payment-test")) {
+    const database = projectDatabase()
+    return handlePayKingsPaymentTest(request, {
+      settings: env("PAYKINGS_LIVE_TEST_LINK"),
+      checkout: getPayKingsLiveCheckout(env, Boolean(database)),
+      apiKey: env("PAYKINGS_LIVE_API_KEY"),
+      orders: database ? payKingsLiveOrders(database) : undefined,
+    })
+  }
+
   if (url.pathname.endsWith("/aura-paykings/checkout")) {
     const database = projectDatabase()
     const checkout = getPayKingsLiveCheckout(env, Boolean(database))

@@ -26,6 +26,7 @@ type PurchaseRequest = {
 
 const basketNoteSchema = z.object({
   kind: z.literal("basket_order"),
+  paymentTest: z.boolean().optional(),
   subtotal: z.number().finite(),
   volumeSubtotal: z.number().finite().optional().catch(undefined),
   permanentDiscount: z.number().finite().optional().catch(undefined),
@@ -282,12 +283,13 @@ const AdminPage = () => {
               {visibleRequests.map((request) => {
                 const basket = parseBasketNote(request.delivery_note)
                 const deliveryAddress = basket?.deliveryAddress
+                const paymentTest = basket?.paymentTest === true && Boolean(request.paykings_transaction_id)
                 return (
               <div key={request.id} className="rounded-3xl border border-[#dfe5df] bg-white p-6 shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <p className="text-xs uppercase tracking-[0.25em] text-[#657068]">
-                        {basket ? "Basket Order" : "Product"}
+                        {paymentTest ? "Live payment test" : basket ? "Basket Order" : "Product"}
                       </p>
                       <p className="text-xl font-semibold">{request.product_name}</p>
                       {request.paykings_transaction_id ? (
@@ -303,25 +305,25 @@ const AdminPage = () => {
                       )}
                     </div>
                     <div className="flex items-center gap-2">
-                      <select
-                        aria-label="Order status"
-                        value={request.status ?? "pending"}
-                        disabled={changingRequest}
-                        onChange={(e) =>
-                          changeRequest(request.id, e.target.value as RequestStatus)
-                        }
-                        className={`rounded-full border px-3 py-1 text-xs font-semibold focus:outline-none ${
-                          request.status === "delivered"
-                            ? "border-green-200 bg-green-50 text-green-700"
-                            : request.status === "out_for_delivery"
-                            ? "border-yellow-200 bg-yellow-50 text-yellow-700"
-                            : "border-[#dfe5df] bg-[#eef1ea] text-[#536057]"
-                        }`}
-                      >
-                        <option value="pending">Pending</option>
-                        <option value="out_for_delivery">Out for Delivery</option>
-                        <option value="delivered">Delivered</option>
-                      </select>
+                      {!paymentTest && (
+                        <select
+                          aria-label="Order status"
+                          value={request.status ?? "pending"}
+                          disabled={changingRequest}
+                          onChange={(e) => changeRequest(request.id, e.target.value as RequestStatus)}
+                          className={`rounded-full border px-3 py-1 text-xs font-semibold focus:outline-none ${
+                            request.status === "delivered"
+                              ? "border-green-200 bg-green-50 text-green-700"
+                              : request.status === "out_for_delivery"
+                              ? "border-yellow-200 bg-yellow-50 text-yellow-700"
+                              : "border-[#dfe5df] bg-[#eef1ea] text-[#536057]"
+                          }`}
+                        >
+                          <option value="pending">Pending</option>
+                          <option value="out_for_delivery">Out for Delivery</option>
+                          <option value="delivered">Delivered</option>
+                        </select>
+                      )}
                       <button
                         type="button"
                         disabled={changingRequest}
@@ -391,14 +393,16 @@ const AdminPage = () => {
                       {request.email}
                     </a>
                   </div>
+                  {request.phone && (
+                    <div className="grid gap-1">
+                      <span className="text-[#657068]">Phone</span>
+                      <a className="underline decoration-[#9aa79d]" href={`tel:${request.phone}`}>
+                        {request.phone}
+                      </a>
+                    </div>
+                  )}
                   <div className="grid gap-1">
-                    <span className="text-[#657068]">Phone</span>
-                    <a className="underline decoration-[#9aa79d]" href={`tel:${request.phone}`}>
-                      {request.phone}
-                    </a>
-                  </div>
-                  <div className="grid gap-1">
-                    <span className="text-[#657068]">Delivery Address</span>
+                    <span className="text-[#657068]">{paymentTest ? "Billing Address" : "Delivery Address"}</span>
                     <div className="space-y-2">
                       {deliveryAddress ? (
                         <dl className="grid grid-cols-[auto_1fr] gap-x-3">
@@ -410,7 +414,7 @@ const AdminPage = () => {
                       ) : (
                         <span>{request.address}</span>
                       )}
-                      <div className="flex flex-wrap gap-2">
+                      {!paymentTest && <div className="flex flex-wrap gap-2">
                         <a
                           className="rounded-full border border-[#bcc8be] px-3 py-1 text-xs font-semibold text-[#46554c] hover:bg-[#eef1ea]"
                           href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
@@ -428,13 +432,15 @@ const AdminPage = () => {
                         >
                           Copy Address
                         </button>
-                      </div>
+                      </div>}
                     </div>
                   </div>
-                  <div className="grid gap-1">
-                    <span className="text-[#657068]">Delivery Area</span>
-                    <span>{request.delivery_area}</span>
-                  </div>
+                  {!paymentTest && (
+                    <div className="grid gap-1">
+                      <span className="text-[#657068]">Delivery Area</span>
+                      <span>{request.delivery_area}</span>
+                    </div>
+                  )}
                   <div className="grid gap-1">
                     <span className="text-[#657068]">Submitted</span>
                     <span>{new Date(request.created_at).toLocaleString()}</span>

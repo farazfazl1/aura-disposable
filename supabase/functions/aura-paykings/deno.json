@@ -6,6 +6,7 @@
     "@/lib/paykings-checkout": "../../../lib/paykings-checkout.ts",
     "@/lib/paykings-handler": "../../../lib/paykings-handler.ts",
     "@/lib/paykings-live": "../../../lib/paykings-live.ts",
+    "@/lib/paykings-payment-test": "../../../lib/paykings-payment-test.ts",
     "@/lib/paykings-webhook": "../../../lib/paykings-webhook.ts",
     "@/lib/pricing": "../../../lib/pricing.ts",
     "@/lib/storeCatalog": "../../../lib/storeCatalog.ts",

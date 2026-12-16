@@ -14,6 +14,14 @@ export type PayKingsResult = {
   status: PayKingsStatus
 }
 
+export const payKingsTestProduct = { name: "Payment verification", amountCents: 100 } as const
+
+export type PayKingsPaymentTest = PayKingsResult | {
+  status: "ready"
+  amountCents: typeof payKingsTestProduct.amountCents
+  tokenizationKey: string
+}
+
 export type PayKingsCharges = {
   shippingCents: number
   taxBasisPoints: number

@@ -1,6 +1,6 @@
 import { auraSupabaseUrl } from "@/lib/aura-project"
 
-export async function forwardPayKingsRequest(request: Request, path: "checkout" | "webhook") {
+export async function forwardPayKingsRequest(request: Request, path: "checkout" | "webhook" | "payment-test") {
   const url = new URL(`/functions/v1/aura-paykings/${path}`, auraSupabaseUrl)
   const attemptId = new URL(request.url).searchParams.get("attemptId")
   if (path === "checkout" && request.method === "GET" && attemptId !== null) {
@@ -10,11 +10,13 @@ export async function forwardPayKingsRequest(request: Request, path: "checkout" 
   const headers = new Headers()
   const origin = request.headers.get("origin")
   const signature = request.headers.get("webhook-signature")
-  if (path === "checkout" && origin) headers.set("Origin", origin)
+  const authorization = request.headers.get("authorization")
+  if (path !== "webhook" && origin) headers.set("Origin", origin)
+  if (path === "payment-test" && authorization) headers.set("Authorization", authorization)
   if (path === "webhook" && signature) headers.set("Webhook-Signature", signature)
 
-  const maxBytes = path === "checkout" ? 64_000 : 256_000
-  const tooLarge = () => Response.json({ error: path === "checkout" ? "The order is too large." : "Webhook is too large." }, { status: 413 })
+  const maxBytes = path === "webhook" ? 256_000 : path === "payment-test" ? 8_000 : 64_000
+  const tooLarge = () => Response.json({ error: path === "webhook" ? "Webhook is too large." : "The order is too large." }, { status: 413 })
   if (Number(request.headers.get("content-length")) > maxBytes) return tooLarge()
 
   try {

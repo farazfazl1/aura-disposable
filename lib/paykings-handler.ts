@@ -40,7 +40,7 @@ const checkoutSchema = z.object({
   })).min(1).max(MAX_ORDER_QUANTITY),
 })
 
-function orderResponse(order: PayKingsOrder) {
+export function payKingsOrderResponse(order: PayKingsOrder) {
   const result: PayKingsResult = {
     orderId: order.order_id,
     amountCents: order.amount_cents,
@@ -66,7 +66,7 @@ export async function readPayKingsCheckout(
 
   try {
     const order = await findOrder?.(attempt.data)
-    if (order) return orderResponse(order)
+    if (order) return payKingsOrderResponse(order)
     return Response.json({ error: "Order was not found." }, { status: 404 })
   } catch {
     return Response.json({ error: "Order status is temporarily unavailable." }, { status: 503 })
@@ -174,28 +174,34 @@ export async function startPayKingsCheckout(
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(fingerprintPayload))
   const fingerprint = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")
   const orderId = `AURA-${crypto.randomUUID()}`
-  const paymentInput = { apiKey, orderId, totals, paymentToken, mode, billingZip, billingAddress: cardAddress, deliveryAddress }
+  return chargePayKingsOrder(orders, {
+    order_id: orderId,
+    attempt_id: attemptId,
+    fingerprint,
+    amount_cents: totals.totalCents,
+    order_details: orderDetails,
+  }, { apiKey, totals, paymentToken, mode, billingZip, billingAddress: cardAddress, deliveryAddress })
+}
 
+export async function chargePayKingsOrder(
+  orders: PayKingsOrders,
+  order: PayKingsReservation,
+  paymentInput: Omit<Parameters<typeof submitPayKingsPayment>[0], "orderId">,
+) {
   try {
-    const reserved = await orders.reserve({
-      order_id: orderId,
-      attempt_id: attemptId,
-      fingerprint,
-      amount_cents: totals.totalCents,
-      order_details: orderDetails,
-    })
+    const reserved = await orders.reserve(order)
     if (!reserved) {
-      const existing = await orders.find(attemptId)
-      if (!existing || existing.fingerprint !== fingerprint) {
+      const existing = await orders.find(order.attempt_id)
+      if (!existing || existing.fingerprint !== order.fingerprint) {
         return Response.json({ error: "This checkout attempt belongs to an earlier order." }, { status: 409 })
       }
-      return orderResponse(existing)
+      return payKingsOrderResponse(existing)
     }
 
-    const payment = await submitPayKingsPayment(paymentInput)
-    return orderResponse(await orders.record(reserved, payment))
+    const payment = await submitPayKingsPayment({ ...paymentInput, orderId: order.order_id })
+    return payKingsOrderResponse(await orders.record(reserved, payment))
   } catch {
-    console.error("PayKings checkout could not update the order", { orderId, mode })
+    console.error("PayKings checkout could not update the order", { orderId: order.order_id, mode: paymentInput.mode })
     return Response.json({ error: "Checkout could not confirm the order. Check its status before trying again." }, { status: 503 })
   }
 }
