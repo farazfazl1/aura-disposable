@@ -1,7 +1,7 @@
 "use client"
 
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
-import { calculateOrderPricing, MAX_ORDER_QUANTITY, volumeDiscountPercent } from "@/lib/pricing"
+import { basketItemUnitPrice, calculateBasketPricing, MAX_ORDER_QUANTITY, volumeDiscountPercent } from "@/lib/pricing"
 import { getStoreProductColors, isStoreFormatAvailable } from "@/lib/storeCatalog"
 import { normalizeCartItemVariant } from "@/components/cart/cartItemVariant"
 
@@ -21,6 +21,9 @@ type AddCartItem = Omit<CartItem, "quantity">
 type CartContextValue = {
   items: CartItem[]
   totalItems: number
+  regularQuantity: number
+  paymentTest: boolean
+  amountToMinimum: number
   baseSubtotal: number
   volumeSubtotal: number
   volumeSavings: number
@@ -130,16 +133,19 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
 
     const totalItems = items.reduce((total, item) => total + item.quantity, 0)
-    const baseSubtotal = items.reduce((total, item) => total + item.unitPrice * item.quantity, 0)
-    const pricing = calculateOrderPricing(totalItems)
+    const baseSubtotal = items.reduce((total, item) => total + basketItemUnitPrice(item.slug, item.unitPrice) * item.quantity, 0)
+    const { pricing, regularQuantity, paymentTest, amountToMinimum } = calculateBasketPricing(items)
 
     return {
       items,
       totalItems,
+      regularQuantity,
+      paymentTest,
+      amountToMinimum,
       baseSubtotal,
       volumeSubtotal: pricing.volumeSubtotal,
       volumeSavings: baseSubtotal - pricing.volumeSubtotal,
-      volumeDiscountPercent: volumeDiscountPercent(totalItems),
+      volumeDiscountPercent: volumeDiscountPercent(regularQuantity),
       permanentDiscount: pricing.permanentDiscount,
       total: pricing.total,
       tierUnitPrice: pricing.unitPrice,

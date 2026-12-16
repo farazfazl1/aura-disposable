@@ -2,7 +2,7 @@
 
 import Image from "next/image"
 import Link from "next/link"
-import { ArrowUpRight, SunMoon, Zap } from "lucide-react"
+import { ArrowUpRight, CreditCard, SunMoon, Zap } from "lucide-react"
 import { motion, useReducedMotion } from "framer-motion"
 import { MoonIcon, SunIcon } from "@/components/Icons"
 import type { StoreProduct } from "@/lib/storeCatalog"
@@ -20,6 +20,7 @@ const PRODUCT_ACCENTS: Record<string, { background: string; foreground: string }
 }
 
 function getProductIcon(product: StoreProduct) {
+  if (product.type === "sample") return CreditCard
   if (product.slug === "jealousy") return Zap
   if (product.type === "indica") return MoonIcon
   if (product.type === "hybrid") return SunMoon
@@ -32,6 +33,7 @@ export default function StoreProductGrid({ products }: { products: StoreProduct[
   return (
     <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-5 sm:gap-y-10 xl:grid-cols-4">
       {products.map((product, index) => {
+        const paymentSample = product.type === "sample"
         const TypeIcon = getProductIcon(product)
         const accent = PRODUCT_ACCENTS[product.slug] ?? { background: "#17201b", foreground: "#ffffff" }
 
@@ -45,22 +47,30 @@ export default function StoreProductGrid({ products }: { products: StoreProduct[
             className="group flex min-h-full min-w-0 flex-col overflow-hidden rounded-[1.2rem] border border-[#dfe5df] bg-[#fffefa] text-[#17201b] shadow-[0_16px_44px_rgba(23,32,27,0.07)] transition duration-300 hover:-translate-y-1 hover:border-[#c7d0c9] hover:shadow-[0_24px_64px_rgba(23,32,27,0.13)] sm:rounded-[1.6rem]"
           >
             <Link href={`/store/${product.slug}`} className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#17201b] focus-visible:ring-inset" aria-label={`View ${product.name} details`}>
-              <div className="relative aspect-square overflow-hidden bg-black">
-                <Image
-                  src={`/images/listing/${product.slug}.webp`}
-                  alt={`${product.name} Aura vape with ${product.flavor} flavor notes`}
-                  fill
-                  priority={index < 4}
-                  sizes="(min-width: 1280px) 25vw, (min-width: 640px) 50vw, 50vw"
-                  className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.035]"
-                />
+              <div className={`relative aspect-square overflow-hidden ${paymentSample ? "bg-[#e9f3ed]" : "bg-black"}`}>
+                {paymentSample ? (
+                  <div className="absolute inset-0 grid place-items-center text-[#17654e]" aria-hidden="true">
+                    <span className="grid size-24 place-items-center rounded-3xl border border-[#9ac8b4] bg-white/70 sm:size-32">
+                      <CreditCard className="size-12 sm:size-16" strokeWidth={1.4} />
+                    </span>
+                  </div>
+                ) : (
+                  <Image
+                    src={`/images/listing/${product.slug}.webp`}
+                    alt={`${product.name} Aura vape with ${product.flavor} flavor notes`}
+                    fill
+                    priority={index < 4}
+                    sizes="(min-width: 1280px) 25vw, (min-width: 640px) 50vw, 50vw"
+                    className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.035]"
+                  />
+                )}
                 <span className="absolute left-4 top-4 rounded-full bg-[#6f42c1] px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-white shadow-[0_6px_18px_rgba(0,0,0,0.28)]">
-                  {PERMANENT_DISCOUNT_PERCENT}% off total
+                  {paymentSample ? "Payment test" : `${PERMANENT_DISCOUNT_PERCENT}% off total`}
                 </span>
                 <span className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-black/35 text-white opacity-0 backdrop-blur-md transition-all duration-300 group-hover:opacity-100 group-focus-within:opacity-100">
                   <ArrowUpRight size={18} aria-hidden="true" />
                 </span>
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/30 to-transparent" />
+                {!paymentSample && <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/30 to-transparent" />}
               </div>
             </Link>
 
@@ -85,7 +95,7 @@ export default function StoreProductGrid({ products }: { products: StoreProduct[
             </div>
 
             <div className="flex flex-1 flex-col px-3 pb-4 pt-3 sm:px-5 sm:pb-5 sm:pt-4">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#17201b]">Flavor profile</p>
+              {!paymentSample && <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#17201b]">Flavor profile</p>}
               <p className="mt-2 line-clamp-2 min-h-11 text-sm leading-6 text-[#657068]">{product.flavor}</p>
 
               <div className="mt-auto flex flex-col gap-3 border-t border-[#dfe5df] pt-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4 sm:pt-4">
@@ -93,7 +103,7 @@ export default function StoreProductGrid({ products }: { products: StoreProduct[
                   <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#89938c]">{product.size}</p>
                   <div className="mt-1 flex items-baseline gap-2">
                     <p className="text-lg font-bold text-[#17201b] sm:text-xl">{product.price}</p>
-                    <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#89938c]">before order discount</span>
+                    {!paymentSample && <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#89938c]">before order discount</span>}
                   </div>
                 </div>
                 <Link

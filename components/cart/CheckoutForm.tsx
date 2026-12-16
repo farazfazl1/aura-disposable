@@ -10,7 +10,7 @@ import { SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { useToast } from "@/hooks/use-toast"
 import { checkoutAddressSchema, deliveryAddressSchema, formatCheckoutAddress, type CheckoutAddress } from "@/lib/checkout-address"
 import { calculateCheckoutTotal, noCheckoutCharges, type PayKingsCheckout, type PayKingsResult } from "@/lib/paykings-checkout"
-import { MINIMUM_ORDER_TOTAL, PERMANENT_DISCOUNT_PERCENT } from "@/lib/pricing"
+import { basketItemUnitPrice, MINIMUM_ORDER_TOTAL, PERMANENT_DISCOUNT_PERCENT } from "@/lib/pricing"
 import { supabase } from "@/lib/supabase-browser"
 
 type CheckoutFormProps = {
@@ -40,6 +40,8 @@ export default function CheckoutForm({ checkout, onBack, onComplete }: CheckoutF
   const {
     items,
     totalItems,
+    paymentTest,
+    amountToMinimum,
     baseSubtotal,
     volumeSubtotal,
     permanentDiscount,
@@ -67,10 +69,12 @@ export default function CheckoutForm({ checkout, onBack, onComplete }: CheckoutF
   const testMode = checkout.mode === "test"
   const online = checkout.mode === "test" || checkout.mode === "live" ? checkout : null
   const attemptStorageKey = testMode ? "aura-paykings-test-attempt" : "aura-paykings-live-attempt"
-  const checkoutTotal = calculateCheckoutTotal(Math.round(total * 100), online?.charges ?? noCheckoutCharges)
+  const charges = paymentTest ? noCheckoutCharges : online?.charges ?? noCheckoutCharges
+  const checkoutTotal = calculateCheckoutTotal(Math.round(total * 100), charges)
 
   const isEligible = deliveryArea === "orange-county"
-  const meetsMinimumOrder = total >= MINIMUM_ORDER_TOTAL
+  const meetsMinimumOrder = amountToMinimum === 0
+  const paymentUnavailable = checkout.mode === "unavailable" || (paymentTest && !online)
   const totalSavings = baseSubtotal - total
   const basket = JSON.stringify(items.map((item) => [item.id, item.quantity]))
 
@@ -189,7 +193,7 @@ export default function CheckoutForm({ checkout, onBack, onComplete }: CheckoutF
       await submitPaymentOrder()
       return
     }
-    if (checkout.mode === "unavailable") return
+    if (paymentUnavailable) return
 
     if (!isEligible) {
       setError("We can only fulfill orders within Orange County.")
@@ -242,15 +246,18 @@ export default function CheckoutForm({ checkout, onBack, onComplete }: CheckoutF
     setIsSubmitting(true)
     setError("")
 
-    const lineItems = items.map((item) => ({
-      slug: item.slug,
-      name: item.name,
-      format: item.format,
-      color: item.color,
-      quantity: item.quantity,
-      unitPrice: tierUnitPrice,
-      lineTotal: tierUnitPrice * item.quantity,
-    }))
+    const lineItems = items.map((item) => {
+      const unitPrice = basketItemUnitPrice(item.slug, tierUnitPrice)
+      return {
+        slug: item.slug,
+        name: item.name,
+        format: item.format,
+        color: item.color,
+        quantity: item.quantity,
+        unitPrice,
+        lineTotal: unitPrice * item.quantity,
+      }
+    })
     const productName = lineItems
       .map((line) => `${line.quantity}× ${line.name} ${line.format}${line.color ? ` ${line.color}` : ""}`)
       .join(", ")
@@ -334,7 +341,7 @@ export default function CheckoutForm({ checkout, onBack, onComplete }: CheckoutF
 
       <form onSubmit={handleSubmit} noValidate={Boolean(paymentAttempt)} className="flex min-h-0 flex-1 flex-col">
         <div className="flex-1 overflow-y-auto px-6 py-5">
-          <div className="mb-4 rounded-2xl border border-[#c9b4e8] bg-[#17201b] p-4 text-white shadow-[0_14px_40px_rgba(23,32,27,0.18)]">
+          {!paymentTest && <div className="mb-4 rounded-2xl border border-[#c9b4e8] bg-[#17201b] p-4 text-white shadow-[0_14px_40px_rgba(23,32,27,0.18)]">
             <div className="flex items-center justify-between gap-3">
               <span className="rounded-full bg-gradient-to-r from-[#6f42c1] via-[#a16207] to-[#087f5b] px-3 py-1 text-[10px] font-black uppercase tracking-[0.16em]">
                 Permanent {PERMANENT_DISCOUNT_PERCENT}% off
@@ -352,7 +359,7 @@ export default function CheckoutForm({ checkout, onBack, onComplete }: CheckoutF
                 <p className="text-2xl font-black">{currency.format(total)}</p>
               </div>
             </div>
-          </div>
+          </div>}
 
           <div className="mb-4 rounded-2xl border border-[#dfe5df] bg-[#fffefa] p-4">
             <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.18em] text-[#657068]">Order summary</p>
@@ -366,21 +373,25 @@ export default function CheckoutForm({ checkout, onBack, onComplete }: CheckoutF
                     </span>
                   </span>
                   <span className="shrink-0 font-semibold text-[#17201b]">
-                    {currency.format(tierUnitPrice * item.quantity)}
+                    {currency.format(basketItemUnitPrice(item.slug, tierUnitPrice) * item.quantity)}
                   </span>
                 </li>
               ))}
             </ul>
             <div className="mt-3 space-y-2 border-t border-[#eef0ea] pt-3 text-sm">
-              <div className="flex justify-between gap-3 text-[#657068]">
-                <span>Volume subtotal</span>
-                <span className="font-semibold text-[#17201b]">{currency.format(volumeSubtotal)}</span>
-              </div>
-              <div className="flex justify-between gap-3 text-[#087f5b]">
-                <span>Permanent {PERMANENT_DISCOUNT_PERCENT}% discount</span>
-                <span className="font-bold">−{currency.format(permanentDiscount)}</span>
-              </div>
-              {checkout.mode === "live" && (<>
+              {!paymentTest && (
+                <>
+                  <div className="flex justify-between gap-3 text-[#657068]">
+                    <span>Volume subtotal</span>
+                    <span className="font-semibold text-[#17201b]">{currency.format(volumeSubtotal)}</span>
+                  </div>
+                  <div className="flex justify-between gap-3 text-[#087f5b]">
+                    <span>Permanent {PERMANENT_DISCOUNT_PERCENT}% discount</span>
+                    <span className="font-bold">−{currency.format(permanentDiscount)}</span>
+                  </div>
+                </>
+              )}
+              {!paymentTest && checkout.mode === "live" && (<>
                 <div className="flex justify-between gap-3 text-[#657068]">
                   <span>Delivery</span>
                   <span>{checkoutTotal.shippingCents ? currency.format(checkoutTotal.shippingCents / 100) : "Arranged after checkout"}</span>
@@ -399,14 +410,16 @@ export default function CheckoutForm({ checkout, onBack, onComplete }: CheckoutF
             </div>
           </div>
 
-          <CheckoutRecommendations />
+          {!paymentTest && <CheckoutRecommendations />}
 
           <p className="mb-4 rounded-xl border border-[#e6c970] bg-[#fff7dc] p-3 text-xs leading-5 text-[#805b0b]">
             {testMode && "PayKings is in test mode. Use test card details. "}
             {checkout.mode === "live" && "Card payments are processed by PayKings. "}
-            {checkout.mode === "manual" && <>Payment is not collected online — you&apos;ll pay the courier at the door. </>}
-            {checkout.mode === "unavailable" && "Online payment is temporarily unavailable. "}
-            We currently deliver within Orange County, CA. Minimum order is {currency.format(MINIMUM_ORDER_TOTAL)} after discounts.
+            {checkout.mode === "manual" && !paymentTest && <>Payment is not collected online — you&apos;ll pay the courier at the door. </>}
+            {paymentUnavailable && "Online payment is temporarily unavailable. "}
+            {paymentTest ? "Sample orders are for payment verification only." : (
+              <>We currently deliver within Orange County, CA. Minimum order is {currency.format(MINIMUM_ORDER_TOTAL)} after discounts.</>
+            )}
           </p>
 
           <div className="hidden">
@@ -522,7 +535,7 @@ export default function CheckoutForm({ checkout, onBack, onComplete }: CheckoutF
           <button
             type="submit"
             disabled={isSubmitting || (!paymentAttempt && (
-              checkout.mode === "unavailable" || !isEligible || !meetsMinimumOrder || Boolean(online && !cardReady)
+              paymentUnavailable || !isEligible || !meetsMinimumOrder || Boolean(online && !cardReady)
             ))}
             className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#17201b] px-6 py-3.5 text-sm font-bold text-white transition-colors hover:bg-[#33423a] disabled:cursor-not-allowed disabled:opacity-55"
           >

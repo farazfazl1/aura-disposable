@@ -5,13 +5,14 @@ import { Minus, Plus, ShoppingBag } from "lucide-react"
 import { useCart } from "@/components/cart/CartProvider"
 import { useProductColor } from "@/components/ProductColorProvider"
 import {
-  calculateOrderPricing,
+  basketItemUnitPrice,
+  calculateBasketPricing,
   MAX_ORDER_QUANTITY,
   MINIMUM_ORDER_TOTAL,
   PERMANENT_DISCOUNT_PERCENT,
   unitPriceForQuantity,
 } from "@/lib/pricing"
-import { isStoreFormatAvailable } from "@/lib/storeCatalog"
+import { isPaymentSample, isStoreFormatAvailable } from "@/lib/storeCatalog"
 
 type ProductPurchaseControlsProps = {
   slug: string
@@ -45,10 +46,11 @@ export default function ProductPurchaseControls({
   const firstAvailableFormat = formats.find((format) => isStoreFormatAvailable(slug, format)) ?? ""
   const [selectedFormat, setSelectedFormat] = useState(firstAvailableFormat)
   const activeFormat = isStoreFormatAvailable(slug, selectedFormat) ? selectedFormat : firstAvailableFormat
+  const paymentSample = isPaymentSample(slug)
   const unitPrice = numericPrice(price)
-  const orderPricing = calculateOrderPricing(quantity)
-  const tierPrice = orderPricing.unitPrice
-  const bulkSavings = (unitPrice - orderPricing.unitPrice) * quantity
+  const { pricing: orderPricing } = calculateBasketPricing([{ slug, quantity }])
+  const tierPrice = basketItemUnitPrice(slug, orderPricing.unitPrice)
+  const bulkSavings = (unitPrice - tierPrice) * quantity
 
   const decrease = () => setQuantity((current) => Math.max(1, current - 1))
   const increase = () => setQuantity((current) => Math.min(MAX_ORDER_QUANTITY, current + 1))
@@ -72,16 +74,20 @@ export default function ProductPurchaseControls({
 
   return (
     <div className="mt-8 border-t border-white/20 pt-6">
-      <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <span className="rounded-full bg-white px-3 py-1 text-[10px] font-black uppercase tracking-[0.16em] text-[#17201b]">
-          {PERMANENT_DISCOUNT_PERCENT}% off order total
-        </span>
-        <p className="text-sm font-semibold text-white">
-          {price} <span className="font-normal uppercase tracking-[0.08em] text-white/65">DISCOUNT APPLIED AT CHECKOUT</span>
-        </p>
-      </div>
+      {paymentSample ? (
+        <p className="mb-5 text-sm font-semibold text-white">{price} per sample</p>
+      ) : (
+        <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <span className="rounded-full bg-white px-3 py-1 text-[10px] font-black uppercase tracking-[0.16em] text-[#17201b]">
+            {PERMANENT_DISCOUNT_PERCENT}% off order total
+          </span>
+          <p className="text-sm font-semibold text-white">
+            {price} <span className="font-normal uppercase tracking-[0.08em] text-white/65">DISCOUNT APPLIED AT CHECKOUT</span>
+          </p>
+        </div>
+      )}
       <fieldset>
-        <legend className="text-[10px] font-bold uppercase tracking-[0.2em] text-white/65">Choose size</legend>
+        <legend className="text-[10px] font-bold uppercase tracking-[0.2em] text-white/65">{paymentSample ? "Format" : "Choose size"}</legend>
         <div className="mt-3 flex flex-wrap gap-2">
           {formats.map((format) => {
             const isAvailable = isStoreFormatAvailable(slug, format)
@@ -92,7 +98,7 @@ export default function ProductPurchaseControls({
                 key={format}
                 type="button"
                 aria-pressed={isSelected}
-                aria-label={isAvailable ? `${format} size` : `${format} size unavailable`}
+                aria-label={paymentSample ? format : isAvailable ? `${format} size` : `${format} size unavailable`}
                 disabled={!isAvailable}
                 onClick={() => setSelectedFormat(format)}
                 className={`min-w-[5.75rem] rounded-full border px-4 py-2.5 text-xs font-bold uppercase tracking-[0.08em] transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-transparent ${
@@ -108,9 +114,7 @@ export default function ProductPurchaseControls({
             )
           })}
         </div>
-        <p className="mt-2 text-[11px] font-medium text-white/55">
-          Unavailable sizes remain visible for reference.
-        </p>
+        {!paymentSample && <p className="mt-2 text-[11px] font-medium text-white/55">Unavailable sizes remain visible for reference.</p>}
       </fieldset>
 
       {productColor && productColor.colors.length > 1 ? (
@@ -187,6 +191,7 @@ export default function ProductPurchaseControls({
         </button>
       </div>
 
+      {!paymentSample && <>
       <p className="mt-4 text-xs leading-5 text-white/70">
         <span className="font-bold text-white">
           {quantity.toLocaleString("en-US")} {quantity === 1 ? "vape" : "vapes"} at {currency.format(tierPrice)} each
@@ -207,6 +212,7 @@ export default function ProductPurchaseControls({
       <p className="mt-2 text-[11px] font-bold uppercase tracking-[0.1em] text-white/55">
         Minimum order {currency.format(MINIMUM_ORDER_TOTAL)} after discounts
       </p>
+      </>}
     </div>
   )
 }

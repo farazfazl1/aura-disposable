@@ -365,7 +365,7 @@ const AdminPage = () => {
                         {typeof basket.shipping === "number" && basket.shipping > 0 && (
                           <span>Delivery: {currency.format(basket.shipping)}</span>
                         )}
-                        {basket.shipping === 0 && (request.status === "pending" || !request.status) && (
+                        {!paymentTest && basket.shipping === 0 && (request.status === "pending" || !request.status) && (
                           <span>Arrange delivery with the customer.</span>
                         )}
                         {typeof basket.tax === "number" && basket.tax > 0 && (
@@ -402,7 +402,7 @@ const AdminPage = () => {
                     </div>
                   )}
                   <div className="grid gap-1">
-                    <span className="text-[#657068]">{paymentTest ? "Billing Address" : "Delivery Address"}</span>
+                    <span className="text-[#657068]">{paymentTest ? deliveryAddress ? "Checkout Address" : "Billing Address" : "Delivery Address"}</span>
                     <div className="space-y-2">
                       {deliveryAddress ? (
                         <dl className="grid grid-cols-[auto_1fr] gap-x-3">

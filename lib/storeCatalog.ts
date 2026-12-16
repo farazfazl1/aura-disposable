@@ -1,4 +1,7 @@
 export type VapeType = "indica" | "sativa" | "hybrid";
+export type StoreProductType = VapeType | "sample";
+
+export const PAYMENT_SAMPLE_UNIT_PRICE = 1;
 
 export type StoreProductColor = {
   id: string;
@@ -10,7 +13,7 @@ export type StoreProductColor = {
 export type StoreProduct = {
   slug: string;
   name: string;
-  type: VapeType;
+  type: StoreProductType;
   grade: string;
   image: string;
   gallery: string[];
@@ -31,12 +34,31 @@ export const STORE_FORMATS = ["1ml", "2ml"] as const;
 
 export function isStoreFormatAvailable(slug: string, format: string): boolean {
   const normalizedFormat = format.replace(/\s+/g, "").toLowerCase();
+  if (isPaymentSample(slug)) return normalizedFormat === "sample";
 
   // OG is the only active 1ml flavor. Every other flavor currently ships as 2ml.
   return slug.toLowerCase() === "og" ? normalizedFormat === "1ml" : normalizedFormat === "2ml";
 }
 
 export const STORE_PRODUCTS: StoreProduct[] = [
+  {
+    slug: "sample",
+    name: "Sample",
+    type: "sample",
+    grade: "Payment test",
+    image: "",
+    gallery: [],
+    flavor: "Live card payment verification",
+    effects: "",
+    size: "Sample",
+    price: `$${PAYMENT_SAMPLE_UNIT_PRICE.toFixed(2)}`,
+    description: "Use this sample to verify a live payment through the Aura checkout. For payment testing only.",
+    overview: "",
+    experience: "",
+    finish: "",
+    notes: [],
+    specs: [],
+  },
   {
     slug: "sweet-island",
     name: "Sweet Island",
@@ -250,6 +272,10 @@ export function getDefaultStoreProductColor(slug: string): StoreProductColor | u
   return getStoreProductColors(slug)[0];
 }
 
+export function isPaymentSample(slug: string): boolean {
+  return STORE_PRODUCTS.some((product) => product.slug === slug.toLowerCase() && product.type === "sample");
+}
+
 export function getStoreProductColors(slug: string): StoreProductColor[] {
   return STORE_PRODUCTS.find((product) => product.slug.toLowerCase() === slug.toLowerCase())?.colors ?? [];
 }
@@ -273,7 +299,7 @@ export function getFeaturedStoreProducts(): StoreProduct[] {
 }
 
 export type StoreProductRecommendation = {
-  product: StoreProduct;
+  product: StoreProduct & { type: VapeType };
   reason: string;
 };
 
@@ -291,9 +317,11 @@ export function getCheckoutRecommendations(
   limit = 2,
 ): StoreProductRecommendation[] {
   const selectedSlugs = new Set(cartSlugs);
-  const selectedProducts = STORE_PRODUCTS.filter((product) => selectedSlugs.has(product.slug));
+  const selectedProducts = STORE_PRODUCTS.filter((product) => product.type !== "sample" && selectedSlugs.has(product.slug));
 
-  return STORE_PRODUCTS.filter((product) => !selectedSlugs.has(product.slug))
+  return STORE_PRODUCTS.filter(
+    (product): product is StoreProduct & { type: VapeType } => product.type !== "sample" && !selectedSlugs.has(product.slug),
+  )
     .map((product, catalogIndex) => {
       let bestScore = 0;
       let reason = "Popular Aura pick";

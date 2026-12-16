@@ -1,8 +1,8 @@
 import { z } from "zod"
 import { checkoutAddressSchema, deliveryAddressSchema, formatCheckoutAddress, zipCodeSchema } from "@/lib/checkout-address"
 import { submitPayKingsPayment } from "@/lib/paykings"
-import { calculateCheckoutTotal, type PayKingsCheckout, type PayKingsOrder, type PayKingsResult } from "@/lib/paykings-checkout"
-import { calculateOrderPricing, MAX_ORDER_QUANTITY, MINIMUM_ORDER_TOTAL, PERMANENT_DISCOUNT_PERCENT } from "@/lib/pricing"
+import { calculateCheckoutTotal, noCheckoutCharges, type PayKingsCheckout, type PayKingsOrder, type PayKingsResult } from "@/lib/paykings-checkout"
+import { basketItemUnitPrice, calculateBasketPricing, MAX_ORDER_QUANTITY, MINIMUM_ORDER_TOTAL, PERMANENT_DISCOUNT_PERCENT } from "@/lib/pricing"
 import { isStoreFormatAvailable, STORE_PRODUCTS } from "@/lib/storeCatalog"
 
 export type PayKingsReservation = {
@@ -113,11 +113,11 @@ export async function startPayKingsCheckout(
     return Response.json({ error: `An order can contain up to ${MAX_ORDER_QUANTITY} items.` }, { status: 400 })
   }
 
-  const pricing = calculateOrderPricing(quantity)
-  if (pricing.total < MINIMUM_ORDER_TOTAL) {
+  const { pricing, paymentTest, amountToMinimum } = calculateBasketPricing(items)
+  if (amountToMinimum > 0) {
     return Response.json({ error: `The minimum order is $${MINIMUM_ORDER_TOTAL} after discounts.` }, { status: 400 })
   }
-  const totals = calculateCheckoutTotal(Math.round(pricing.total * 100), checkout.charges)
+  const totals = calculateCheckoutTotal(Math.round(pricing.total * 100), paymentTest ? noCheckoutCharges : checkout.charges)
   if (mode === "live" && totals.totalCents !== expectedAmountCents) {
     return Response.json({ error: "The order total changed. Reopen checkout to review the amount." }, { status: 400 })
   }
@@ -137,7 +137,7 @@ export async function startPayKingsCheckout(
       ...item,
       name: product.name,
       color: color?.name ?? colors[0]?.name,
-      unitPrice: pricing.unitPrice,
+      unitPrice: basketItemUnitPrice(item.slug, pricing.unitPrice),
     }
   })
   const validLines = lines.filter((line) => line !== null)
@@ -160,6 +160,7 @@ export async function startPayKingsCheckout(
     productName: validLines.map((line) => `${line.quantity}× ${line.name} ${line.format}${line.color ? ` ${line.color}` : ""}`).join(", "),
     deliveryNote: JSON.stringify({
       kind: "basket_order",
+      ...(paymentTest && { paymentTest: true }),
       volumeSubtotal: pricing.volumeSubtotal,
       permanentDiscount: pricing.permanentDiscount,
       discountPercent: PERMANENT_DISCOUNT_PERCENT,

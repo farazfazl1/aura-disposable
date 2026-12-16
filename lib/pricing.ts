@@ -1,3 +1,5 @@
+import { isPaymentSample, PAYMENT_SAMPLE_UNIT_PRICE } from "@/lib/storeCatalog"
+
 export type VolumeTier = {
   minQty: number
   unitPrice: number
@@ -71,5 +73,35 @@ export function calculateOrderPricing(quantity: number) {
     volumeSubtotal,
     permanentDiscount,
     total,
+  }
+}
+
+export function basketItemUnitPrice(slug: string, regularUnitPrice: number) {
+  return isPaymentSample(slug) ? PAYMENT_SAMPLE_UNIT_PRICE : regularUnitPrice
+}
+
+export function calculateBasketPricing(items: readonly { slug: string; quantity: number }[]) {
+  let regularQuantity = 0
+  let sampleQuantity = 0
+  for (const item of items) {
+    if (isPaymentSample(item.slug)) sampleQuantity += item.quantity
+    else regularQuantity += item.quantity
+  }
+
+  const regular = calculateOrderPricing(regularQuantity)
+  const sampleTotal = sampleQuantity * PAYMENT_SAMPLE_UNIT_PRICE
+  const paymentTest = regularQuantity === 0 && sampleQuantity > 0
+  const amountToMinimum = paymentTest ? 0 : Math.max(0, MINIMUM_ORDER_TOTAL - regular.total)
+
+  return {
+    regularQuantity,
+    paymentTest,
+    amountToMinimum,
+    pricing: sampleQuantity ? {
+      ...regular,
+      quantity: regular.quantity + sampleQuantity,
+      volumeSubtotal: roundCurrency(regular.volumeSubtotal + sampleTotal),
+      total: roundCurrency(regular.total + sampleTotal),
+    } : regular,
   }
 }

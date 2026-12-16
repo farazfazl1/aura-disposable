@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { ArrowDown, ArrowLeft, ArrowUpRight, Leaf, Package, Sparkles, SunMoon, Zap } from "lucide-react"
+import { ArrowDown, ArrowLeft, ArrowUpRight, CreditCard, Leaf, Package, Sparkles, SunMoon, Zap } from "lucide-react"
 import Header from "@/components/Header"
 import Footer from "@/components/Footer"
 import { MoonIcon, SunIcon } from "@/components/Icons"
@@ -9,17 +9,18 @@ import ProductGallery from "@/components/ProductGallery"
 import ProductColorProvider from "@/components/ProductColorProvider"
 import ProductPurchaseControls from "@/components/ProductPurchaseControls"
 import StoreProductGrid from "@/components/StoreProductGrid"
-import { isStoreFormatAvailable, STORE_PRODUCTS, type VapeType } from "@/lib/storeCatalog"
+import { isStoreFormatAvailable, STORE_PRODUCTS, type StoreProductType } from "@/lib/storeCatalog"
 import { PERMANENT_DISCOUNT_PERCENT } from "@/lib/pricing"
 
-function typeIcon(type: VapeType, slug: string) {
+function typeIcon(type: StoreProductType, slug: string) {
+  if (type === "sample") return CreditCard
   if (slug === "jealousy") return Zap
   if (type === "indica") return MoonIcon
   if (type === "hybrid") return SunMoon
   return SunIcon
 }
 
-function typeTheme(type: VapeType) {
+function typeTheme(type: StoreProductType) {
   if (type === "indica") {
     return {
       heroStart: "#eee8f7",
@@ -35,7 +36,7 @@ function typeTheme(type: VapeType) {
     }
   }
 
-  if (type === "hybrid") {
+  if (type === "hybrid" || type === "sample") {
     return {
       heroStart: "#e9f3ed",
       heroMiddle: "#a8cdbb",
@@ -154,6 +155,7 @@ export default function StoreProductPage({ params }: { params: { slug: string } 
 
   if (!product) notFound()
 
+  const paymentSample = product.type === "sample"
   const typeStyles = typeTheme(product.type)
   const productHero = PRODUCT_HERO_THEMES[product.slug]
   const theme = { ...typeStyles, ...productHero }
@@ -164,7 +166,7 @@ export default function StoreProductPage({ params }: { params: { slug: string } 
   const effectTags = splitTags(product.effects)
   const terpeneValue = product.specs.find((spec) => spec.label.toLowerCase() === "terpenes")?.value
   const profileTags = terpeneValue ? splitTags(terpeneValue) : [product.grade.replace(/^Premium Grade\s*\|\s*/i, "")]
-  const relatedProducts = STORE_PRODUCTS.filter((item) => item.slug !== product.slug).slice(0, 4)
+  const relatedProducts = STORE_PRODUCTS.filter((item) => item.type !== "sample" && item.slug !== product.slug).slice(0, 4)
   const words = product.name.trim().split(/\s+/)
   const outlineTitle = words.length > 1 ? words[0] : product.name
   const solidTitle = words.length > 1 ? words.slice(1).join(" ") : product.name
@@ -200,15 +202,15 @@ export default function StoreProductPage({ params }: { params: { slug: string } 
                   </Link>
                 </li>
                 <li aria-hidden="true" className="opacity-35">/</li>
-                <li>
+                {!paymentSample && <li>
                   <Link
                     href={`/store?type=${product.type}`}
                     className="rounded-sm opacity-65 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--hero-deep)] focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
                   >
                     {typeLabel}
                   </Link>
-                </li>
-                <li aria-hidden="true" className="opacity-35">/</li>
+                </li>}
+                {!paymentSample && <li aria-hidden="true" className="opacity-35">/</li>}
                 <li>
                   <span aria-current="page" className="opacity-100">{product.name}</span>
                 </li>
@@ -221,6 +223,7 @@ export default function StoreProductPage({ params }: { params: { slug: string } 
                 <span className="aura-product-title-solid" aria-hidden="true">{solidTitle}</span>
               </h1>
 
+              {!paymentSample && <>
               <span className="aura-profile-orbit aura-profile-orbit-one" aria-hidden="true">
                 {flavorTags[0] ?? typeLabel}
               </span>
@@ -230,22 +233,31 @@ export default function StoreProductPage({ params }: { params: { slug: string } 
               <span className="aura-profile-orbit aura-profile-orbit-three" aria-hidden="true">
                 {flavorTags[2] ?? effectTags[1] ?? "Signature"}
               </span>
+              </>}
 
-              <ProductGallery
-                images={[productHero?.image ?? product.image]}
-                productName={product.name}
-                accentColor={theme.heroDeep}
-                softColor={theme.soft}
-              />
+              {paymentSample ? (
+                <div className="aura-product-visual grid place-items-center" aria-hidden="true">
+                  <span className="grid size-36 place-items-center rounded-[2rem] border border-white/40 bg-white/85 text-[#17654e] shadow-2xl sm:size-52">
+                    <CreditCard className="size-16 sm:size-24" strokeWidth={1.4} />
+                  </span>
+                </div>
+              ) : (
+                <ProductGallery
+                  images={[productHero?.image ?? product.image]}
+                  productName={product.name}
+                  accentColor={theme.heroDeep}
+                  softColor={theme.soft}
+                />
+              )}
 
               <a href="#product-overview" className="aura-product-scroll-cue" aria-label="Scroll to product overview">
                 <ArrowDown size={16} aria-hidden="true" />
-                Explore the profile
+                {paymentSample ? "View sample details" : "Explore the profile"}
               </a>
             </div>
 
             <div id="product-overview" className="aura-product-overview-grid scroll-mt-24">
-              <div className="aura-product-intro">
+              <div className={paymentSample ? "aura-product-intro lg:col-span-2" : "aura-product-intro"}>
                 <div className="flex items-center gap-3 text-xs font-bold uppercase tracking-[0.22em] text-[color:var(--hero-accent)]">
                   <TypeIcon width={18} height={18} aria-hidden="true" />
                   Aura / {typeLabel}
@@ -265,7 +277,7 @@ export default function StoreProductPage({ params }: { params: { slug: string } 
                   formats={availableFormats}
                 />
 
-                <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-white/20 pt-6">
+                {!paymentSample && <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-white/20 pt-6">
                   <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-white/60">Available in</span>
                   {availableFormats.map((format) => {
                     const isAvailable = isStoreFormatAvailable(product.slug, format)
@@ -285,10 +297,10 @@ export default function StoreProductPage({ params }: { params: { slug: string } 
                     {product.price}
                     <span className="text-sm font-semibold text-white/55">before order discount</span>
                   </span>
-                </div>
+                </div>}
               </div>
 
-              <div className="aura-profile-table">
+              {!paymentSample && <div className="aura-profile-table">
                 <div className="aura-profile-row">
                   <span className="aura-profile-icon"><TypeIcon width={20} height={20} aria-hidden="true" /></span>
                   <div>
@@ -323,13 +335,13 @@ export default function StoreProductPage({ params }: { params: { slug: string } 
                     </div>
                   </div>
                 </div>
-              </div>
+              </div>}
             </div>
           </div>
           </section>
         </ProductColorProvider>
 
-        <section className="aura-profile-blueprint px-4 py-16 md:py-24" style={heroStyle} aria-labelledby="details-heading">
+        {!paymentSample && <section className="aura-profile-blueprint px-4 py-16 md:py-24" style={heroStyle} aria-labelledby="details-heading">
           <div className="mx-auto max-w-7xl">
             <div className="grid gap-5 lg:grid-cols-[0.82fr_1.18fr]">
               <div className="aura-blueprint-story">
@@ -395,7 +407,7 @@ export default function StoreProductPage({ params }: { params: { slug: string } 
               <span className="hidden text-xs font-bold uppercase tracking-[0.18em] text-[color:var(--hero-deep)]/45 sm:inline">Built around the release</span>
             </div>
           </div>
-        </section>
+        </section>}
 
         <section className="bg-[#f7f6f2] px-4 py-16 md:py-24">
           <div className="mx-auto max-w-7xl">
