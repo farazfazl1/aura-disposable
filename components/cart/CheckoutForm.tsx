@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { createClient } from "@supabase/supabase-js"
 import { ArrowLeft, CircleCheck, Loader2 } from "lucide-react"
 import { useCart } from "@/components/cart/CartProvider"
 import CheckoutAddressFields from "@/components/cart/CheckoutAddressFields"
@@ -12,6 +11,7 @@ import { useToast } from "@/hooks/use-toast"
 import { checkoutAddressSchema, deliveryAddressSchema, formatCheckoutAddress, type CheckoutAddress } from "@/lib/checkout-address"
 import { calculateCheckoutTotal, noCheckoutCharges, type PayKingsCheckout, type PayKingsResult } from "@/lib/paykings-checkout"
 import { MINIMUM_ORDER_TOTAL, PERMANENT_DISCOUNT_PERCENT } from "@/lib/pricing"
+import { supabase } from "@/lib/supabase-browser"
 
 type CheckoutFormProps = {
   checkout: PayKingsCheckout
@@ -24,10 +24,6 @@ const currency = new Intl.NumberFormat("en-US", {
   currency: "USD",
   maximumFractionDigits: 2,
 })
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? ""
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? ""
-const supabase = supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null
 
 const emailPattern = "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
 const phonePattern = "^\\+?1?\\s?\\(?[2-9]\\d{2}\\)?[\\s.\\-]?\\d{3}[\\s.\\-]?\\d{4}$"
@@ -207,10 +203,6 @@ export default function CheckoutForm({ checkout, onBack, onComplete }: CheckoutF
       setError(`Minimum order is ${currency.format(MINIMUM_ORDER_TOTAL)} after discounts.`)
       return
     }
-    if (!online && !supabase) {
-      setError("Checkout is not configured yet. Please contact Aura to place your order.")
-      return
-    }
     if (honeypot.trim()) {
       setError("Unable to place the order.")
       return
@@ -247,8 +239,6 @@ export default function CheckoutForm({ checkout, onBack, onComplete }: CheckoutF
       await submitPaymentOrder()
       return
     }
-    if (!supabase) return
-
     setIsSubmitting(true)
     setError("")
 

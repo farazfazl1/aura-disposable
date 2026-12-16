@@ -2,15 +2,10 @@
 
 import { useState, useEffect } from "react"
 import Link from "next/link"
-import { createClient } from "@supabase/supabase-js"
 import { useSearchParams } from "next/navigation"
 import { CheckCircle, XCircle, Search, Loader2 } from "lucide-react"
 import { motion, AnimatePresence } from "framer-motion"
-
-// Initialize Supabase client
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? ""
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? ""
-const supabase = supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null
+import { supabase } from "@/lib/supabase-browser"
 
 type VerificationStatus = "idle" | "loading" | "success" | "error"
 
@@ -48,10 +43,6 @@ const ProductVerification = () => {
     setProductSlug(null)
 
     try {
-      if (!supabase) {
-        throw new Error("Supabase is not configured")
-      }
-
       const { data, error } = await supabase
         .from("product_codes")
         .select("product_name, is_verified, image_url")

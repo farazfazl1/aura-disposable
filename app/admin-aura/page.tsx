@@ -2,7 +2,11 @@
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { createClient } from "@supabase/supabase-js"
+import { z } from "zod"
+import { checkoutAddressSchema } from "@/lib/checkout-address"
+import { supabase } from "@/lib/supabase-browser"
+
+type RequestStatus = "pending" | "out_for_delivery" | "delivered"
 
 type PurchaseRequest = {
   id: string
@@ -13,33 +17,30 @@ type PurchaseRequest = {
   phone: string
   address: string
   created_at: string
-  status?: "pending" | "out_for_delivery" | "delivered"
-  delivery_note?: string
-  quantity?: number
+  status: RequestStatus | null
+  delivery_note: string | null
+  quantity: number | null
   paykings_order_id?: string | null
   paykings_transaction_id?: string | null
 }
 
-type BasketLineItem = {
-  slug: string
-  name: string
-  format: string
-  color?: string
-  quantity: number
-  unitPrice: number
-  lineTotal: number
-}
-
-type BasketOrderNote = {
-  kind: "basket_order"
-  subtotal: number
-  volumeSubtotal?: number
-  permanentDiscount?: number
-  discountPercent?: number
-  shipping?: number
-  tax?: number
-  items: BasketLineItem[]
-}
+const basketNoteSchema = z.object({
+  kind: z.literal("basket_order"),
+  subtotal: z.number().finite(),
+  volumeSubtotal: z.number().finite().optional().catch(undefined),
+  permanentDiscount: z.number().finite().optional().catch(undefined),
+  discountPercent: z.number().finite().optional().catch(undefined),
+  shipping: z.number().finite().optional().catch(undefined),
+  tax: z.number().finite().optional().catch(undefined),
+  deliveryAddress: checkoutAddressSchema.optional().catch(undefined),
+  items: z.array(z.object({
+    name: z.string(),
+    format: z.string(),
+    color: z.string().optional().catch(undefined),
+    quantity: z.number().finite(),
+    lineTotal: z.number().finite(),
+  })),
+})
 
 const currency = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -47,158 +48,138 @@ const currency = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 2,
 })
 
-function parseBasketNote(note: string | undefined): BasketOrderNote | null {
+function parseBasketNote(note: string | null) {
   if (!note) return null
   try {
-    const parsed = JSON.parse(note)
-    if (
-      parsed &&
-      parsed.kind === "basket_order" &&
-      typeof parsed.subtotal === "number" &&
-      Array.isArray(parsed.items)
-    ) {
-      return parsed as BasketOrderNote
-    }
+    const parsed = basketNoteSchema.safeParse(JSON.parse(note))
+    return parsed.success ? parsed.data : null
   } catch {
-    // legacy purchase requests store a plain-string note
+    // Older purchase requests store a plain-text note.
+    return null
   }
-  return null
 }
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? ""
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? ""
-const supabase = supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null
 
 const AdminPage = () => {
   const router = useRouter()
-  const [requests, setRequests] = useState<PurchaseRequest[]>([])
+  const [auth, setAuth] = useState<{ userId: string | null; denied: boolean } | null>(null)
+  const [feed, setFeed] = useState<{ userId: string; requests: PurchaseRequest[]; error?: string } | null>(null)
+  const [refreshVersion, setRefreshVersion] = useState(0)
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
-  const [error, setError] = useState("")
-  const [isAuthed, setIsAuthed] = useState(false)
+  const [authError, setAuthError] = useState("")
+  const [isSigningIn, setIsSigningIn] = useState(false)
+  const [actionError, setActionError] = useState("")
+  const [changingRequest, setChangingRequest] = useState(false)
   const [currentPage, setCurrentPage] = useState(1)
+  const userId = auth?.userId
+  const currentFeed = feed?.userId === userId ? feed : null
+  const requests = currentFeed?.requests ?? []
   const perPage = 5
   const totalPages = Math.max(1, Math.ceil(requests.length / perPage))
 
-  const loadRequests = async () => {
-    if (!supabase) {
-      setError("Supabase is not configured.")
-      return
-    }
-    const { data, error: fetchError } = await supabase
-      .from("purchase_requests")
-      .select("*")
-      .order("created_at", { ascending: false })
-    if (fetchError) {
-      setError("Unable to load requests.")
-      return
-    }
-    const normalized =
-      data?.map((request) => ({
-        ...request,
-        status: request.status ?? "pending",
-        delivery_note: request.delivery_note ?? "",
-        quantity: request.quantity ?? 5,
-      })) ?? []
-    setRequests(normalized)
-  }
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      const user = session?.user
+      const adminId = user?.app_metadata.role === "admin" ? user.id : null
+      setAuth({ userId: adminId, denied: Boolean(user && !adminId) })
+      if (!adminId) {
+        setFeed(null)
+        setActionError("")
+        setCurrentPage(1)
+      }
+    })
+    return () => data.subscription.unsubscribe()
+  }, [])
 
   useEffect(() => {
-    if (!supabase) {
-      setError("Supabase is not configured.")
-      return
-    }
-    supabase.auth.getSession().then(({ data }) => {
-      setIsAuthed(Boolean(data.session))
-    })
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      setIsAuthed(Boolean(session))
-    })
+    if (!userId) return
     const channel = supabase
-      .channel("purchase_requests")
+      .channel(`admin-orders-${userId}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "purchase_requests" },
-        () => {
-          loadRequests()
-        }
+        () => setRefreshVersion((version) => version + 1)
       )
       .subscribe()
-    loadRequests()
     return () => {
-      authListener.subscription.unsubscribe()
-      supabase.removeChannel(channel)
+      void supabase.removeChannel(channel)
     }
-  }, [])
+  }, [userId])
+
+  useEffect(() => {
+    if (!userId) return
+    const controller = new AbortController()
+    void (async () => {
+      const { data, error } = await supabase
+        .from("purchase_requests")
+        .select("id, product_name, delivery_area, name, email, phone, address, created_at, status, delivery_note, quantity, paykings_order_id, paykings_transaction_id")
+        .order("created_at", { ascending: false })
+        .abortSignal(controller.signal)
+      if (controller.signal.aborted) return
+      setFeed({ userId, requests: data ?? [], error: error ? "Unable to load purchase requests. Try refreshing." : undefined })
+    })()
+    return () => controller.abort()
+  }, [userId, refreshVersion])
 
   useEffect(() => {
     setCurrentPage((prev) => Math.min(prev, totalPages))
   }, [totalPages])
 
-  const removeRequest = async (id: string) => {
-    if (!supabase) {
-      setError("Supabase is not configured.")
-      return
+  const changeRequest = async (id: string, action: RequestStatus | "remove") => {
+    if (!userId || changingRequest) return
+    if (action === "remove" && !window.confirm("Remove this purchase request?")) return
+    setActionError("")
+    setChangingRequest(true)
+    try {
+      const table = supabase.from("purchase_requests")
+      const mutation = action === "remove" ? table.delete() : table.update({ status: action })
+      const { data, error } = await mutation.eq("id", id).select("id").maybeSingle()
+      if (error || !data) {
+        setActionError(action === "remove" ? "Unable to remove this request." : "Unable to update this request's status.")
+      }
+      setRefreshVersion((version) => version + 1)
+    } finally {
+      setChangingRequest(false)
     }
-    const { error: deleteError } = await supabase.from("purchase_requests").delete().eq("id", id)
-    if (deleteError) {
-      setError("Unable to remove request.")
-      return
-    }
-    loadRequests()
-  }
-
-  const updateStatus = async (id: string, newStatus: PurchaseRequest["status"]) => {
-    if (!supabase) {
-      setError("Supabase is not configured.")
-      return
-    }
-    const { error: updateError } = await supabase
-      .from("purchase_requests")
-      .update({ status: newStatus })
-      .eq("id", id)
-
-    if (updateError) {
-      setError("Unable to update status.")
-      return
-    }
-    // Optimistic update
-    setRequests((prev) =>
-      prev.map((req) => (req.id === id ? { ...req, status: newStatus } : req))
-    )
   }
 
   const handleLogin = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!supabase) {
-      setError("Supabase is not configured.")
-      return
+    if (isSigningIn) return
+    setAuthError("")
+    setIsSigningIn(true)
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+      if (error) {
+        setAuthError(error.message || "Invalid email or password.")
+      } else {
+        setPassword("")
+      }
+    } finally {
+      setIsSigningIn(false)
     }
-    const { error: signInError } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password,
-    })
-    if (signInError) {
-      setError(signInError.message || "Invalid email or password.")
-      return
-    }
-    setIsAuthed(true)
-    setError("")
-    setPassword("")
   }
 
   const handleLogout = async () => {
-    if (!supabase) {
-      setError("Supabase is not configured.")
+    setActionError("")
+    const { error } = await supabase.auth.signOut({ scope: "local" })
+    if (error) {
+      setActionError("Unable to sign out. Try again.")
       return
     }
-    await supabase.auth.signOut()
-    setIsAuthed(false)
     setEmail("")
     setPassword("")
   }
 
-  if (!isAuthed) {
+  if (!auth) {
+    return (
+      <main className="aura-page min-h-screen px-4 py-20 text-center">
+        <p role="status" className="text-[#657068]">Checking your session…</p>
+      </main>
+    )
+  }
+
+  if (!userId) {
     return (
       <main className="aura-page min-h-screen px-4 py-20">
         <div className="max-w-md mx-auto space-y-6">
@@ -214,6 +195,8 @@ const AdminPage = () => {
               <input
                 id="admin-email"
                 type="email"
+                autoComplete="username"
+                required
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 className="w-full rounded-xl border border-[#cbd6cd] bg-[#f7f6f2] px-4 py-3 text-[#17201b] placeholder:text-[#98a39b] focus:outline-none focus:ring-2 focus:ring-[#6f42c1]/20"
@@ -227,18 +210,25 @@ const AdminPage = () => {
               <input
                 id="admin-password"
                 type="password"
+                autoComplete="current-password"
+                required
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 className="w-full rounded-xl border border-[#cbd6cd] bg-[#f7f6f2] px-4 py-3 text-[#17201b] placeholder:text-[#98a39b] focus:outline-none focus:ring-2 focus:ring-[#6f42c1]/20"
                 placeholder="••••••••"
               />
             </div>
-            {error && <div className="text-sm text-red-700">{error}</div>}
+            {(authError || auth.denied) && (
+              <p role="alert" className="text-sm text-red-700">
+                {authError || "This account does not have access to Aura orders."}
+              </p>
+            )}
             <button
               type="submit"
-              className="w-full rounded-full bg-[#17201b] px-6 py-3 font-semibold text-white transition-colors hover:bg-[#33423a]"
+              disabled={isSigningIn}
+              className="w-full rounded-full bg-[#17201b] px-6 py-3 font-semibold text-white transition-colors hover:bg-[#33423a] disabled:opacity-50"
             >
-              Sign In
+              {isSigningIn ? "Signing in…" : "Sign In"}
             </button>
             <button
               type="button"
@@ -261,12 +251,11 @@ const AdminPage = () => {
       <div className="max-w-6xl mx-auto space-y-8">
         <div className="space-y-2">
           <h1 className="text-4xl font-bold">Purchase Requests</h1>
-          <p className="text-[#657068]">Requests are stored in Supabase.</p>
         </div>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <button
             type="button"
-            onClick={loadRequests}
+            onClick={() => setRefreshVersion((version) => version + 1)}
             className="rounded-full border border-[#bcc8be] px-5 py-2 text-sm font-semibold text-[#46554c] hover:bg-[#eef1ea]"
           >
             Refresh
@@ -279,7 +268,12 @@ const AdminPage = () => {
             Sign Out
           </button>
         </div>
-        {requests.length === 0 ? (
+        {actionError && <p role="alert" className="text-sm text-red-700">{actionError}</p>}
+        {!currentFeed ? (
+          <p role="status" className="text-[#657068]">Loading purchase requests…</p>
+        ) : currentFeed.error ? (
+          <p role="alert" className="text-red-700">{currentFeed.error}</p>
+        ) : requests.length === 0 ? (
           <div className="rounded-3xl border border-[#dfe5df] bg-white p-10 text-center text-[#657068]">
             No purchase requests yet.
           </div>
@@ -288,6 +282,7 @@ const AdminPage = () => {
             <div className="grid gap-6 lg:grid-cols-2">
               {visibleRequests.map((request) => {
                 const basket = parseBasketNote(request.delivery_note)
+                const deliveryAddress = basket?.deliveryAddress
                 return (
               <div key={request.id} className="rounded-3xl border border-[#dfe5df] bg-white p-6 shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -296,7 +291,7 @@ const AdminPage = () => {
                         {basket ? "Basket Order" : "Product"}
                       </p>
                       <p className="text-xl font-semibold">{request.product_name}</p>
-                      {request.paykings_transaction_id && (
+                      {request.paykings_transaction_id ? (
                         <div className="mt-2 grid gap-1">
                           <span className="w-fit rounded bg-green-50 px-2 py-1 text-xs font-semibold text-green-800">Paid via PayKings</span>
                           <span className="text-xs text-[#657068]">Transaction {request.paykings_transaction_id}</span>
@@ -304,13 +299,17 @@ const AdminPage = () => {
                             <span className="break-all text-xs text-[#657068]">{request.paykings_order_id}</span>
                           )}
                         </div>
+                      ) : (
+                        <span className="mt-2 inline-block rounded bg-[#eef1ea] px-2 py-1 text-xs font-semibold text-[#46554c]">Pay on delivery</span>
                       )}
                     </div>
                     <div className="flex items-center gap-2">
                       <select
-                        value={request.status}
+                        aria-label="Order status"
+                        value={request.status ?? "pending"}
+                        disabled={changingRequest}
                         onChange={(e) =>
-                          updateStatus(request.id, e.target.value as PurchaseRequest["status"])
+                          changeRequest(request.id, e.target.value as RequestStatus)
                         }
                         className={`rounded-full border px-3 py-1 text-xs font-semibold focus:outline-none ${
                           request.status === "delivered"
@@ -326,8 +325,9 @@ const AdminPage = () => {
                       </select>
                       <button
                         type="button"
-                        onClick={() => removeRequest(request.id)}
-                        className="rounded-full border border-red-200 bg-red-50 px-4 py-1 text-xs font-semibold text-red-700 hover:bg-red-100"
+                        disabled={changingRequest}
+                        onClick={() => changeRequest(request.id, "remove")}
+                        className="rounded-full border border-red-200 bg-red-50 px-4 py-1 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
                       >
                         Remove
                       </button>
@@ -392,9 +392,18 @@ const AdminPage = () => {
                     </a>
                   </div>
                   <div className="grid gap-1">
-                    <span className="text-[#657068]">Address</span>
+                    <span className="text-[#657068]">Delivery Address</span>
                     <div className="space-y-2">
-                      <span>{request.address}</span>
+                      {deliveryAddress ? (
+                        <dl className="grid grid-cols-[auto_1fr] gap-x-3">
+                          <dt>Street</dt><dd>{deliveryAddress.street}</dd>
+                          <dt>City</dt><dd>{deliveryAddress.city}</dd>
+                          <dt>State</dt><dd>{deliveryAddress.state}</dd>
+                          <dt>ZIP Code</dt><dd>{deliveryAddress.zipCode}</dd>
+                        </dl>
+                      ) : (
+                        <span>{request.address}</span>
+                      )}
                       <div className="flex flex-wrap gap-2">
                         <a
                           className="rounded-full border border-[#bcc8be] px-3 py-1 text-xs font-semibold text-[#46554c] hover:bg-[#eef1ea]"

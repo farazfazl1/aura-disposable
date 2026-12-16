@@ -1,9 +1,9 @@
 "use client"
 
 import { useState } from "react"
-import { createClient } from "@supabase/supabase-js"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { useToast } from "@/hooks/use-toast"
+import { supabase } from "@/lib/supabase-browser"
 
 interface PurchaseRequestDialogProps {
   productName: string
@@ -11,10 +11,6 @@ interface PurchaseRequestDialogProps {
   /** Use full-width trigger (e.g. product cards in a grid). */
   fullWidth?: boolean
 }
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? ""
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? ""
-const supabase = supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null
 
 const PurchaseRequestDialog = ({ productName, buttonClass, fullWidth }: PurchaseRequestDialogProps) => {
   const [open, setOpen] = useState(false)
@@ -36,10 +32,6 @@ const PurchaseRequestDialog = ({ productName, buttonClass, fullWidth }: Purchase
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!isEligible) {
-      return
-    }
-    if (!supabase) {
-      setError("Supabase is not configured.")
       return
     }
     if (honeypot.trim()) {

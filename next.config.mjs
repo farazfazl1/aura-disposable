@@ -25,6 +25,19 @@ const nextConfig = {
 
 mergeConfig(nextConfig, userConfig)
 
+// Expose only the modern publishable key to the client build.
+delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+const publishableKey = nextConfig.env?.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+if (nextConfig.env) {
+  delete nextConfig.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  delete nextConfig.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+}
+if (typeof publishableKey === 'string' && /^sb_publishable_[A-Za-z0-9_-]+$/.test(publishableKey)) {
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = publishableKey
+} else {
+  delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+}
+
 function mergeConfig(nextConfig, userConfig) {
   if (!userConfig) {
     return

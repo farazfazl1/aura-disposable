@@ -29,7 +29,7 @@ npx vercel
 
 ## Step 3: Add environment variables
 
-Your app uses Supabase. Add the same vars in Vercel so the deployed app works.
+The browser uses Aura's public Supabase project by default. To override that project, set both values below. Use the `sb_publishable_` key from Supabase **Project Settings → API Keys**. Keep server credentials in server-only variables.
 
 **Option A — Vercel Dashboard**
 
@@ -37,8 +37,7 @@ Your app uses Supabase. Add the same vars in Vercel so the deployed app works.
 2. Add:
    - **Name:** `NEXT_PUBLIC_SUPABASE_URL`  
      **Value:** `https://mncupoetckqbndsnxehw.supabase.co`
-   - **Name:** `NEXT_PUBLIC_SUPABASE_ANON_KEY`  
-     **Value:** *(paste from your local `.env`)*
+   - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` with the project's `sb_publishable_` key.
 3. Choose **Production** (and **Preview** if you want). Save.
 
 **Option B — CLI**
@@ -47,8 +46,8 @@ Your app uses Supabase. Add the same vars in Vercel so the deployed app works.
 npx vercel env add NEXT_PUBLIC_SUPABASE_URL
 # Paste the URL when prompted.
 
-npx vercel env add NEXT_PUBLIC_SUPABASE_ANON_KEY
-# Paste the anon key when prompted.
+npx vercel env add NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+# Paste the publishable key when prompted.
 ```
 
 After adding or changing env vars, redeploy (Step 4).
