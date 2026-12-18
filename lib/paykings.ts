@@ -3,7 +3,7 @@ import { auraOrigin } from "@/lib/aura-project"
 import type { CheckoutAddress } from "@/lib/checkout-address"
 import { noCheckoutCharges, type PayKingsCheckout } from "@/lib/paykings-checkout"
 
-export const payKingsOrderId = /^AURA-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
+export const payKingsOrderId = /^(?:K&DAura|AURA)-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
 export const payKingsTransactionId = /^[1-9]\d{0,24}$/
 const liveHost = new URL(auraOrigin).hostname
 const loopbackHost = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i
@@ -16,6 +16,10 @@ const checkoutRules = z.object({
   taxShipping: z.boolean(),
   billingZipRequired: z.boolean().default(false),
 }).strict()
+
+export function createPayKingsOrderId() {
+  return `K&DAura-${crypto.randomUUID()}`
+}
 
 export function isPayKingsLiveHost(host: string | null) {
   return process.env.NODE_ENV === "production" && host?.toLowerCase() === liveHost

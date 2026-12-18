@@ -1,6 +1,7 @@
 import { z } from "zod"
 import { auraOrigin } from "@/lib/aura-project"
 import { checkoutAddressSchema, formatCheckoutAddress } from "@/lib/checkout-address"
+import { createPayKingsOrderId } from "@/lib/paykings"
 import { calculateCheckoutTotal, noCheckoutCharges, payKingsTestProduct, type PayKingsCheckout } from "@/lib/paykings-checkout"
 import { chargePayKingsOrder, payKingsOrderResponse, type PayKingsOrders } from "@/lib/paykings-handler"
 
@@ -80,7 +81,7 @@ export async function handlePayKingsPaymentTest(request: Request, options: {
   const { name: productName, amountCents } = payKingsTestProduct
   const totals = calculateCheckoutTotal(amountCents, noCheckoutCharges)
   return chargePayKingsOrder(orders, {
-    order_id: `AURA-${crypto.randomUUID()}`,
+    order_id: createPayKingsOrderId(),
     attempt_id: link.attemptId,
     fingerprint: link.digest,
     amount_cents: totals.totalCents,

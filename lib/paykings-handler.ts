@@ -1,6 +1,6 @@
 import { z } from "zod"
 import { checkoutAddressSchema, deliveryAddressSchema, formatCheckoutAddress, zipCodeSchema } from "@/lib/checkout-address"
-import { submitPayKingsPayment } from "@/lib/paykings"
+import { createPayKingsOrderId, submitPayKingsPayment } from "@/lib/paykings"
 import { calculateCheckoutTotal, noCheckoutCharges, type PayKingsCheckout, type PayKingsOrder, type PayKingsResult } from "@/lib/paykings-checkout"
 import { basketItemUnitPrice, calculateBasketPricing, MAX_ORDER_QUANTITY, MINIMUM_ORDER_TOTAL, PERMANENT_DISCOUNT_PERCENT } from "@/lib/pricing"
 import { isStoreFormatAvailable, STORE_PRODUCTS } from "@/lib/storeCatalog"
@@ -174,7 +174,7 @@ export async function startPayKingsCheckout(
   const fingerprintPayload = JSON.stringify(billingAddress ? { ...orderDetails, billingAddress } : orderDetails)
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(fingerprintPayload))
   const fingerprint = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")
-  const orderId = `AURA-${crypto.randomUUID()}`
+  const orderId = createPayKingsOrderId()
   return chargePayKingsOrder(orders, {
     order_id: orderId,
     attempt_id: attemptId,
