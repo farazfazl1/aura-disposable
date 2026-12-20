@@ -134,7 +134,7 @@ function records<T>(rows: unknown[]) {
 
 export async function localProducts(publicOnly = false) {
   return withDatabase((database) => records<ProductRecord>(database.prepare(
-    `SELECT record FROM products ${publicOnly ? "WHERE status='active'" : ""} ORDER BY created_at, id`,
+    `SELECT record FROM products ${publicOnly ? "WHERE status IN ('active', 'inactive')" : ""} ORDER BY created_at, id`,
   ).all()))
 }
 

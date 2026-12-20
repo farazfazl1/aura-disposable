@@ -37,6 +37,7 @@ export default async function StoreProductPage({ params }: { params: { slug: str
   if (!product) notFound()
 
   const paymentSample = product.type === "sample"
+  const inStock = Boolean(firstAvailableVariant(product))
   const theme = productTheme(product)
   const discount = effectiveDiscount(product.discountPercent)
   const TypeIcon = typeIcon(product.type, product.slug)
@@ -127,6 +128,7 @@ export default async function StoreProductPage({ params }: { params: { slug: str
                   productName={product.name}
                   accentColor={theme.heroDeep}
                   softColor={theme.soft}
+                  unavailable={!inStock}
                 />
               )}
 
@@ -167,9 +169,9 @@ export default async function StoreProductPage({ params }: { params: { slug: str
                     )
                   })}
                   <span className="ml-auto flex items-baseline gap-2 text-lg font-bold text-white">
-                    {discount > 0 && <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.12em] text-white ring-1 ring-white/30">{discount}% off</span>}
+                    {inStock && discount > 0 && <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.12em] text-white ring-1 ring-white/30">{discount}% off</span>}
                     {product.price}
-                    {discount > 0 && <span className="text-sm font-semibold text-white/55">before discount</span>}
+                    {inStock && discount > 0 && <span className="text-sm font-semibold text-white/55">before discount</span>}
                   </span>
                 </div>}
               </div>

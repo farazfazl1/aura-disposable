@@ -64,10 +64,11 @@ export default function StoreProductGrid({ products }: { products: StoreProduct[
                     fill
                     priority={index < 4}
                     sizes="(min-width: 1280px) 25vw, (min-width: 640px) 50vw, 50vw"
-                    className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.035]"
+                    className={`object-cover transition-transform duration-700 ease-out ${inStock ? "group-hover:scale-[1.035]" : "opacity-70 grayscale-[45%]"}`}
                   />
                 )}
-                {(paymentSample || discount > 0 || !inStock) && <span className="absolute left-4 top-4 rounded-full bg-[#6f42c1] px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-white shadow-[0_6px_18px_rgba(0,0,0,0.28)]">
+                {!paymentSample && !inStock && <div aria-hidden="true" className="aura-unavailable-hatch" />}
+                {(paymentSample || discount > 0 || !inStock) && <span className={`absolute left-3 top-3 z-10 rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-white shadow-[0_6px_18px_rgba(0,0,0,0.28)] sm:left-4 sm:top-4 ${inStock ? "bg-[#6f42c1]" : "bg-[#26332c] ring-1 ring-white/35"}`}>
                   {paymentSample ? "Payment test" : !inStock ? "Out of stock" : `${discount}% off`}
                 </span>}
                 <span className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-black/35 text-white opacity-0 backdrop-blur-md transition-all duration-300 group-hover:opacity-100 group-focus-within:opacity-100">
@@ -106,7 +107,7 @@ export default function StoreProductGrid({ products }: { products: StoreProduct[
                   <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#89938c]">{inStock ? paymentSample ? "Sample" : sizes.join(" • ") : "Out of stock"}</p>
                   <div className="mt-1 flex items-baseline gap-2">
                     <p className="text-lg font-bold text-[#17201b] sm:text-xl">{product.price}</p>
-                    {!paymentSample && discount > 0 && <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#89938c]">before discount</span>}
+                    {!paymentSample && inStock && discount > 0 && <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#89938c]">before discount</span>}
                   </div>
                 </div>
                 <Link

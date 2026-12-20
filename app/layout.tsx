@@ -1,6 +1,7 @@
 import { ThemeProvider } from "next-themes"
 import { Toaster } from "@/components/ui/toaster"
 import type { Metadata } from "next"
+import "./fonts.css"
 import "./globals.css"
 import type { ReactNode } from "react"
 

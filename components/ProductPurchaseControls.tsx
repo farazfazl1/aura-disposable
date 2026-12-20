@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { Minus, Plus, ShoppingBag } from "lucide-react"
 import { useCart } from "@/components/cart/CartProvider"
+import { useCatalog } from "@/components/CatalogProvider"
 import { useProductColor } from "@/components/ProductColorProvider"
 import {
   calculateBasketPricing, effectiveDiscount, MAX_ORDER_QUANTITY, MINIMUM_ORDER_TOTAL, quantityUnitPriceCents,
@@ -20,6 +21,7 @@ const currency = new Intl.NumberFormat("en-US", {
 
 export default function ProductPurchaseControls({ product }: { product: StoreProduct }) {
   const { addItem } = useCart()
+  const { products } = useCatalog()
   const productColor = useProductColor()
   const [quantity, setQuantity] = useState(1)
   const [addError, setAddError] = useState("")
@@ -29,7 +31,11 @@ export default function ProductPurchaseControls({ product }: { product: StorePro
   const [selectedFormat, setSelectedFormat] = useState(firstVariant?.format ?? "")
   const activeFormat = isProductFormatAvailable(product, selectedFormat) ? selectedFormat : firstVariant?.format ?? ""
   const selectedColor = productColor?.selectedColor
-  const canPurchase = Boolean(activeFormat && isProductVariantAvailable(product, activeFormat, selectedColor?.id))
+  const currentProduct = products.find((entry) => entry.slug === slug)
+  const inStock = Boolean(firstVariant && currentProduct && firstAvailableVariant(currentProduct))
+  const canPurchase = Boolean(inStock && activeFormat && currentProduct &&
+    isProductVariantAvailable(product, activeFormat, selectedColor?.id) &&
+    isProductVariantAvailable(currentProduct, activeFormat, selectedColor?.id))
   const paymentSample = product.type === "sample"
   const priceCents = productPriceCents(product)
   const discount = effectiveDiscount(product.discountPercent)
@@ -65,11 +71,12 @@ export default function ProductPurchaseControls({ product }: { product: StorePro
         <p className="mb-5 text-sm font-semibold text-white">{price} per sample</p>
       ) : (
         <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2">
-          {discount > 0 && <span className="rounded-full bg-white px-3 py-1 text-[10px] font-black uppercase tracking-[0.16em] text-[#17201b]">
+          {!inStock && <span className="rounded-full border border-white/35 bg-white/10 px-3 py-1 text-xs font-bold uppercase tracking-[0.12em] text-white">Out of stock</span>}
+          {inStock && discount > 0 && <span className="rounded-full bg-white px-3 py-1 text-[10px] font-black uppercase tracking-[0.16em] text-[#17201b]">
             {discount}% off
           </span>}
           <p className="text-sm font-semibold text-white">
-            {price} {discount > 0 && <span className="font-normal uppercase tracking-[0.08em] text-white/65">DISCOUNT APPLIED AT CHECKOUT</span>}
+            {price} {inStock && discount > 0 && <span className="font-normal uppercase tracking-[0.08em] text-white/65">DISCOUNT APPLIED AT CHECKOUT</span>}
           </p>
         </div>
       )}
@@ -77,7 +84,7 @@ export default function ProductPurchaseControls({ product }: { product: StorePro
         <legend className="text-[10px] font-bold uppercase tracking-[0.2em] text-white/65">{paymentSample ? "Format" : "Choose size"}</legend>
         <div className="mt-3 flex flex-wrap gap-2">
           {formats.map((format) => {
-            const isAvailable = isProductFormatAvailable(product, format)
+            const isAvailable = Boolean(inStock && currentProduct && isProductFormatAvailable(product, format) && isProductFormatAvailable(currentProduct, format))
             const isSelected = isAvailable && activeFormat === format
 
             return (
@@ -110,7 +117,7 @@ export default function ProductPurchaseControls({ product }: { product: StorePro
           <div className="mt-3 flex flex-wrap gap-2">
             {productColor.colors.map((color) => {
               const isSelected = productColor.selectedColor?.id === color.id
-              const available = isProductVariantAvailable(product, activeFormat, color.id)
+              const available = Boolean(inStock && currentProduct && isProductVariantAvailable(product, activeFormat, color.id) && isProductVariantAvailable(currentProduct, activeFormat, color.id))
 
               return (
                 <button
@@ -144,7 +151,7 @@ export default function ProductPurchaseControls({ product }: { product: StorePro
           <button
             type="button"
             onClick={decrease}
-            disabled={quantity <= 1}
+            disabled={!canPurchase || quantity <= 1}
             className="flex h-10 w-10 items-center justify-center rounded-full transition duration-150 hover:bg-white/15 active:scale-95 disabled:cursor-not-allowed disabled:opacity-35"
             aria-label={`Decrease ${name} quantity`}
           >
@@ -156,7 +163,7 @@ export default function ProductPurchaseControls({ product }: { product: StorePro
           <button
             type="button"
             onClick={increase}
-            disabled={quantity >= MAX_ORDER_QUANTITY}
+            disabled={!canPurchase || quantity >= MAX_ORDER_QUANTITY}
             className="flex h-10 w-10 items-center justify-center rounded-full transition duration-150 hover:bg-white/15 active:scale-95 disabled:cursor-not-allowed disabled:opacity-35"
             aria-label={`Increase ${name} quantity`}
           >

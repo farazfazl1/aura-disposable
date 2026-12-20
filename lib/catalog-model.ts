@@ -10,6 +10,7 @@ import {
 } from "@/lib/storeCatalog"
 
 export const productStatuses = ["draft", "active", "inactive", "archived"] as const
+export const storefrontStatuses = ["active", "inactive"] as const
 export const categories = ["indica", "sativa", "hybrid"] as const
 export const mediaKinds = ["listing", "hero"] as const
 // Leave space for multipart and base64 overhead within Netlify's binary upload limit.
@@ -62,7 +63,7 @@ export const productDataSchema = z.object({
       error(["colors", index, "enabledFormats"], "Select sizes defined for this product.")
     }
   }
-  if (product.status === "active") {
+  if (isStorefrontStatus(product.status)) {
     if (!product.description) error(["description"], "Add a product description before publishing.")
     if (!product.listingImage) error(["listingImage"], "Choose a listing cover before publishing.")
     if (!product.formats.length) error(["formats"], "Add at least one size before publishing.")
@@ -97,6 +98,10 @@ export type MediaAsset = {
   createdAt: string
 }
 
+export function isStorefrontStatus(status: ProductStatus): status is typeof storefrontStatuses[number] {
+  return status === "active" || status === "inactive"
+}
+
 export function newProductData(): ProductData {
   return {
     name: "", type: "sativa", status: "draft", description: "",
@@ -126,6 +131,7 @@ export function activeVariantCount(product: ProductData) {
 
 export function toStoreProduct(record: ProductRecord): StoreProduct {
   const original = STORE_PRODUCTS.find((entry) => entry.slug === record.slug)
+  const active = record.status === "active"
   const hero = record.colors.find((color) =>
     record.formats.some((format) => format.enabled && color.enabledFormats.includes(format.value)))?.image
     || record.colors[0]?.image || record.heroImage
@@ -133,6 +139,7 @@ export function toStoreProduct(record: ProductRecord): StoreProduct {
     slug: record.slug,
     name: record.name,
     type: record.type,
+    status: active ? "active" : "inactive",
     grade: original?.grade ?? "Premium Grade",
     image: hero,
     gallery: original?.gallery ?? [],
@@ -141,7 +148,9 @@ export function toStoreProduct(record: ProductRecord): StoreProduct {
     flavor: record.taste.join(" • "),
     effects: record.effects.join(" • "),
     size: record.formats.map((format) => format.value).join(" • "),
-    formats: record.formats,
+    // Older storefronts also understand disabled formats. Keep the saved
+    // variant settings in the admin record so reactivation restores them.
+    formats: active ? record.formats : record.formats.map((format) => ({ ...format, enabled: false })),
     price: `$${(record.priceCents / 100).toFixed(record.priceCents % 100 ? 2 : 0)}`,
     priceCents: record.priceCents,
     discountPercent: record.discountPercent,
@@ -154,7 +163,7 @@ export function toStoreProduct(record: ProductRecord): StoreProduct {
       ...(record.terpenes.length ? [{ label: "Terpenes", value: record.terpenes.join(" • ") }] : []),
       ...(original?.specs.filter((spec) => spec.label.toLowerCase() !== "terpenes") ?? []),
     ],
-    colors: record.colors,
+    colors: active ? record.colors : record.colors.map((color) => ({ ...color, enabledFormats: [] })),
   }
 }
 
@@ -162,7 +171,7 @@ export function publishedProducts(records: ProductRecord[]) {
   // The payment verification item intentionally remains outside the editable catalog.
   return [
     STORE_PRODUCTS[0],
-    ...records.filter((record) => record.status === "active").map(toStoreProduct),
+    ...records.filter((record) => isStorefrontStatus(record.status)).map(toStoreProduct),
   ]
 }
 

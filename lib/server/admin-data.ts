@@ -10,7 +10,7 @@ import { changeLocalOrder, localOrders, localOverview, localProduct, localProduc
 const deliveryOrders = String.raw`paykings_transaction_id.is.null,delivery_note.is.null,delivery_note.not.like."%\"paymentTest\":true%"`
 
 export function adminProducts(access: AdminAccess) {
-  return access.database ? readCatalogRows(access.database, false) : localProducts()
+  return access.database ? readCatalogRows(access.database, "all") : localProducts()
 }
 
 export async function adminProduct(access: AdminAccess, id: string) {
@@ -71,21 +71,25 @@ export async function updateOrder(access: AdminAccess, id: string, action: Deliv
 }
 
 export async function adminOverview(access: AdminAccess) {
-  const catalog = await adminProducts(access)
+  const loadOrders = async () => {
+    if (!access.database) return localOverview()
+    const [recent, pending] = await Promise.all([
+      access.database.from("purchase_requests").select(purchaseColumns).order("created_at", { ascending: false }).limit(5),
+      access.database.from("purchase_requests").select("id", { count: "exact", head: true })
+        .or("status.eq.pending,status.is.null").or(deliveryOrders),
+    ])
+    if (recent.error || pending.error) throw new AdminError("Unable to load the dashboard.", 503)
+    return { pending: pending.count ?? 0, recent: (recent.data ?? []) as PurchaseRequest[] }
+  }
+  const [catalog, orders] = await Promise.all([adminProducts(access), loadOrders()])
   const active = catalog.filter((product) => product.status === "active")
   const products = {
     active: active.length, drafts: catalog.filter((product) => product.status === "draft").length,
+    inactive: catalog.filter((product) => product.status === "inactive").length,
     variants: active.reduce((sum, product) => sum + activeVariantCount(product), 0),
     outOfStock: active.filter((product) => activeVariantCount(product) === 0).length,
     recentProducts: catalog.filter((product) => product.status !== "archived")
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 4),
   }
-  if (!access.database) return { ...products, ...await localOverview() }
-  const [recent, pending] = await Promise.all([
-    access.database.from("purchase_requests").select(purchaseColumns).order("created_at", { ascending: false }).limit(5),
-    access.database.from("purchase_requests").select("id", { count: "exact", head: true })
-      .or("status.eq.pending,status.is.null").or(deliveryOrders),
-  ])
-  if (recent.error || pending.error) throw new AdminError("Unable to load the dashboard.", 503)
-  return { ...products, pending: pending.count ?? 0, recent: (recent.data ?? []) as PurchaseRequest[] }
+  return { ...products, ...orders }
 }

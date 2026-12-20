@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
-import { productDataSchema, publishedProducts, type ProductRecord } from "@/lib/catalog-model"
+import { productDataSchema, publishedProducts, storefrontStatuses, type ProductRecord } from "@/lib/catalog-model"
 
 export type CatalogRow = {
   id: string
@@ -21,14 +21,17 @@ export function recordFromRow(row: CatalogRow): ProductRecord {
   }
 }
 
-export async function readCatalogRows(database: SupabaseClient, publicOnly = true) {
+type CatalogVisibility = "active" | "storefront" | "all"
+
+export async function readCatalogRows(database: SupabaseClient, visibility: CatalogVisibility = "active") {
   const pageSize = 250
   const records: ProductRecord[] = []
   for (let offset = 0; ; offset += pageSize) {
     let query = database.from("aura_catalog_products").select(catalogColumns)
       .order("created_at", { ascending: true }).order("id", { ascending: true })
       .range(offset, offset + pageSize - 1)
-    if (publicOnly) query = query.eq("status", "active")
+    if (visibility === "active") query = query.eq("status", "active")
+    if (visibility === "storefront") query = query.in("status", storefrontStatuses)
     const { data, error } = await query
     if (error) throw new Error("Unable to load the product catalog.")
     records.push(...((data ?? []) as CatalogRow[]).map(recordFromRow))
@@ -36,6 +39,6 @@ export async function readCatalogRows(database: SupabaseClient, publicOnly = tru
   }
 }
 
-export async function readSupabaseProducts(database: SupabaseClient) {
-  return publishedProducts(await readCatalogRows(database))
+export async function readSupabaseProducts(database: SupabaseClient, visibility: "active" | "storefront" = "active") {
+  return publishedProducts(await readCatalogRows(database, visibility))
 }

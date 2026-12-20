@@ -9,5 +9,5 @@ import { supabasePublic } from "@/lib/server/supabase"
 export const readPublicCatalog = cache(async () => {
   noStore()
   if (isLocalPreview()) return publishedProducts(await localProducts(true))
-  return readSupabaseProducts(supabasePublic())
+  return readSupabaseProducts(supabasePublic(), "storefront")
 })

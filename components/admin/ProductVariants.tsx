@@ -50,7 +50,7 @@ export default function ProductVariants({ product, onChange, gradient }: {
   return <Card className="rounded-xl shadow-none">
     <CardHeader className="border-b px-5 py-5"><div className="flex items-start justify-between gap-3">
       <div><h2 className="text-[17px] font-semibold tracking-tight">Sizes & colors</h2><p className="mt-1 text-xs leading-5 text-muted-foreground">Control availability for each size and color combination.</p></div>
-      <span className="whitespace-nowrap rounded-full bg-[#edf3e6] px-2.5 py-1 text-xs font-medium text-[#426139]">{activeVariantCount(product)} available</span>
+      <span className="whitespace-nowrap rounded-full bg-[#edf3e6] px-2.5 py-1 text-xs font-medium text-[#426139]">{activeVariantCount(product)} enabled</span>
     </div></CardHeader>
     <CardContent className="space-y-5 px-5 py-5">
       <div className="flex flex-wrap items-end gap-2">

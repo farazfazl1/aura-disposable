@@ -44,7 +44,7 @@ export default function MediaPage() {
     <Dialog open={Boolean(preview)} onOpenChange={(value) => { if (!value) setPreview(null) }}>
       <DialogContent className="w-[calc(100%-24px)] max-w-xl rounded-xl">
         <DialogHeader><DialogTitle className="break-all pr-5">{preview?.name}</DialogTitle><DialogDescription>{preview?.width} × {preview?.height} · {preview?.mime}</DialogDescription></DialogHeader>
-        {preview && <ImagePreview source={preview.path} name={preview.name} kind={preview.kind} className="max-h-[56svh] min-h-48 aspect-square" />}
+        {preview && <ImagePreview source={preview.path} name={preview.name} kind={preview.kind} fullSize className="max-h-[56svh] min-h-48 aspect-square" />}
       </DialogContent>
     </Dialog>
   </div>
