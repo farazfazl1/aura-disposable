@@ -21,7 +21,8 @@ export async function POST(request: Request) {
     const form = await request.formData()
     const kind = z.enum(mediaKinds).safeParse(form.get("kind"))
     const file = form.get("file")
-    if (!kind.success || !(file instanceof File)) throw new AdminError("Choose an image and its intended use.")
+    // FormData returns a File, a string, or null; the hosting runtime may not expose File globally.
+    if (!kind.success || file === null || typeof file === "string") throw new AdminError("Choose an image and its intended use.")
     return adminJson(await uploadMedia(access, file, kind.data), 201)
   } catch (error) { return adminFailure(error) }
 }
