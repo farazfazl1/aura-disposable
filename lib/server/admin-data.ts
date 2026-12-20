@@ -73,13 +73,19 @@ export async function updateOrder(access: AdminAccess, id: string, action: Deliv
 export async function adminOverview(access: AdminAccess) {
   const loadOrders = async () => {
     if (!access.database) return localOverview()
-    const [recent, pending] = await Promise.all([
-      access.database.from("purchase_requests").select(purchaseColumns).order("created_at", { ascending: false }).limit(5),
+    const [firstPage, pending] = await Promise.all([
+      access.database.from("purchase_requests").select(purchaseColumns, { count: "exact" })
+        .order("created_at", { ascending: false }).order("id").range(0, ORDER_PAGE_SIZE - 1),
       access.database.from("purchase_requests").select("id", { count: "exact", head: true })
         .or("status.eq.pending,status.is.null").or(deliveryOrders),
     ])
-    if (recent.error || pending.error) throw new AdminError("Unable to load the dashboard.", 503)
-    return { pending: pending.count ?? 0, recent: (recent.data ?? []) as PurchaseRequest[] }
+    if (firstPage.error || pending.error) throw new AdminError("Unable to load the dashboard.", 503)
+    const orders = (firstPage.data ?? []) as PurchaseRequest[]
+    return {
+      pending: pending.count ?? 0,
+      recent: orders.slice(0, 5),
+      initialOrders: { orders, total: firstPage.count ?? 0 },
+    }
   }
   const [catalog, orders] = await Promise.all([adminProducts(access), loadOrders()])
   const active = catalog.filter((product) => product.status === "active")
