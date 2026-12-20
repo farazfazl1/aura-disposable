@@ -1,7 +1,8 @@
 "use client"
 
 import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type SetStateAction } from "react"
-import type { AdminInitialQuery } from "@/lib/admin-session-query"
+import { initialAdminQuery, type AdminInitialQuery } from "@/lib/admin-session-query"
+import type { OrderPage } from "@/lib/admin-orders"
 import type { ProductRecord } from "@/lib/catalog-model"
 
 const QUERY_MAX_AGE = 15_000
@@ -15,9 +16,9 @@ const AdminQueryContext = createContext<QueryCache | null>(null)
 
 export function AdminQueryProvider({ initialQuery, children }: { initialQuery?: AdminInitialQuery; children: ReactNode }) {
   const [cache] = useState<QueryCache>(() => {
-    const entries = new Map<string, CachedQuery>()
-    if (initialQuery) entries.set(initialQuery.path, { data: initialQuery.data, fetchedAt: Date.now() })
-    return { entries, pending: new Map(), generation: 0 }
+    const initialCache: QueryCache = { entries: new Map(), pending: new Map(), generation: 0 }
+    if (initialQuery) remember(initialCache, initialQuery.path, initialQuery.data)
+    return initialCache
   })
   useEffect(() => {
     const invalidate = () => {
@@ -60,6 +61,13 @@ function remember(cache: QueryCache, path: string, data: unknown) {
     if (now - entry.fetchedAt >= QUERY_MAX_AGE) cache.entries.delete(key)
   }
   cache.entries.set(path, { data, fetchedAt: now })
+  if (path === "/overview") {
+    const orderPage = (data as { initialOrders?: OrderPage } | null)?.initialOrders
+    const ordersPath = initialAdminQuery("/admin-aura/orders", "")
+    if (ordersPath && orderPage && Array.isArray(orderPage.orders)) {
+      cache.entries.set(ordersPath, { data: orderPage, fetchedAt: now })
+    }
+  }
 }
 
 export function useAdminPrefetch() {

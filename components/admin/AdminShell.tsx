@@ -57,7 +57,7 @@ function AdminNavigation({ identity, onLogout }: { identity: AdminIdentity; onLo
                 asChild isActive={selected.path === item.path} tooltip={item.title}
                 className="h-11 gap-3 rounded-lg px-3 text-[13px] text-[#ddebe2] data-[active=true]:bg-[#d5eba9] data-[active=true]:font-semibold data-[active=true]:text-[#17362d] hover:bg-[#27483c] hover:text-white group-data-[collapsible=icon]:!size-8"
               >
-                <Link href={item.path} prefetch={false}
+                <Link href={item.path} prefetch={item.path === "/admin-aura/orders"}
                   onPointerEnter={() => prepareNavigation(item.path)}
                   onFocus={() => prepareNavigation(item.path)}
                   onClick={() => setOpenMobile(false)}><item.icon className="size-[18px]" /><span>{item.title}</span></Link>

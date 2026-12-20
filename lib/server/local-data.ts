@@ -217,6 +217,7 @@ export async function localOverview() {
     return {
       pending: orders.filter((order) => (order.status ?? "pending") === "pending" && !isPaymentTestOrder(order)).length,
       recent: orders.slice(0, 5),
+      initialOrders: { orders: orders.slice(0, ORDER_PAGE_SIZE), total: orders.length },
     }
   })
 }
