@@ -5,11 +5,13 @@ import { Plus, Sparkles } from "lucide-react"
 import { useCart } from "@/components/cart/CartProvider"
 import { buildRecommendedCartItem } from "@/components/cart/recommendedCartItem"
 import { useToast } from "@/hooks/use-toast"
-import { BASE_UNIT_PRICE } from "@/lib/pricing"
+import { useCatalog } from "@/components/CatalogProvider"
 import {
   getCheckoutRecommendations,
-  isStoreFormatAvailable,
-  STORE_FORMATS,
+  firstAvailableVariant,
+  productHeroImage,
+  productListingImage,
+  productPriceCents,
   type VapeType,
 } from "@/lib/storeCatalog"
 
@@ -22,15 +24,16 @@ const typeStyles: Record<VapeType, string> = {
 const currency = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",
-  maximumFractionDigits: 0,
+  maximumFractionDigits: 2,
 })
 
 export default function CheckoutRecommendations() {
   const { items, addItem } = useCart()
+  const { products } = useCatalog()
   const { toast } = useToast()
   const recommendations = getCheckoutRecommendations(
     items.map((item) => item.slug),
-    2,
+    2, products,
   )
 
   if (recommendations.length === 0) return null
@@ -62,11 +65,10 @@ export default function CheckoutRecommendations() {
 
       <div className="grid gap-px bg-[#d7ddd6]">
         {recommendations.map(({ product, reason }) => {
-          const format = STORE_FORMATS.find((option) =>
-            isStoreFormatAvailable(product.slug, option),
-          )
-          if (!format) return null
-          const defaultColor = product.colors?.[0]
+          const variant = firstAvailableVariant(product)
+          if (!variant) return null
+          const { format, color: defaultColor } = variant
+          const baseUnitPrice = productPriceCents(product) / 100
 
           return (
             <article
@@ -75,7 +77,7 @@ export default function CheckoutRecommendations() {
             >
               <div className="relative h-[4.5rem] overflow-hidden rounded-xl bg-black">
                 <Image
-                  src={`/images/listing/${product.slug}.webp`}
+                  src={productListingImage(product)}
                   alt={`${product.name} Aura vape`}
                   fill
                   sizes="72px"
@@ -92,25 +94,26 @@ export default function CheckoutRecommendations() {
                 <h4 className="mt-1 truncate text-sm font-black text-[#17201b]">{product.name}</h4>
                 <p className="mt-0.5 truncate text-[11px] text-[#657068]">{reason}</p>
                 <p className="mt-1 text-[11px] font-bold text-[#17201b]">
-                  {format} · {currency.format(BASE_UNIT_PRICE)}
+                  {format} · {currency.format(baseUnitPrice)}
                 </p>
               </div>
 
               <button
                 type="button"
                 onClick={() => {
-                  addItem(
+                  const added = addItem(
                     buildRecommendedCartItem({
                       slug: product.slug,
                       name: product.name,
                       format,
-                      unitPrice: BASE_UNIT_PRICE,
+                      unitPrice: baseUnitPrice,
                       colorId: defaultColor?.id,
                       color: defaultColor?.name,
-                      image: defaultColor?.image,
+                      image: defaultColor?.image ?? productHeroImage(product),
                     }),
                     1,
                   )
+                  if (!added) return
                   toast({
                     title: `${product.name} added`,
                     description: `${format}${defaultColor ? ` · ${defaultColor.name}` : ""} was added to your basket.`,

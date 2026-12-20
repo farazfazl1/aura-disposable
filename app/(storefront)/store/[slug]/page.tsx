@@ -9,8 +9,10 @@ import ProductGallery from "@/components/ProductGallery"
 import ProductColorProvider from "@/components/ProductColorProvider"
 import ProductPurchaseControls from "@/components/ProductPurchaseControls"
 import StoreProductGrid from "@/components/StoreProductGrid"
-import { isStoreFormatAvailable, STORE_PRODUCTS, type StoreProductType } from "@/lib/storeCatalog"
-import { PERMANENT_DISCOUNT_PERCENT } from "@/lib/pricing"
+import { firstAvailableVariant, isProductFormatAvailable, productFormats, productHeroImage, type StoreProductType } from "@/lib/storeCatalog"
+import { productTheme } from "@/lib/product-appearance"
+import { readPublicCatalog } from "@/lib/server/catalog"
+import { effectiveDiscount } from "@/lib/pricing"
 
 function typeIcon(type: StoreProductType, slug: string) {
   if (type === "sample") return CreditCard
@@ -20,128 +22,6 @@ function typeIcon(type: StoreProductType, slug: string) {
   return SunIcon
 }
 
-function typeTheme(type: StoreProductType) {
-  if (type === "indica") {
-    return {
-      heroStart: "#eee8f7",
-      heroMiddle: "#b8a4cf",
-      heroEnd: "#5c4377",
-      heroDeep: "#573b75",
-      accent: "#e2b93b",
-      soft: "#f5effb",
-      text: "text-[#5c347f]",
-      border: "border-[#bca8d4]",
-      softBg: "bg-[#f4ecff]",
-      button: "bg-[#54336f] hover:bg-[#422657]",
-    }
-  }
-
-  if (type === "hybrid" || type === "sample") {
-    return {
-      heroStart: "#e9f3ed",
-      heroMiddle: "#a8cdbb",
-      heroEnd: "#326f5a",
-      heroDeep: "#175b48",
-      accent: "#e2b93b",
-      soft: "#eef8f2",
-      text: "text-[#17654e]",
-      border: "border-[#9ac8b4]",
-      softBg: "bg-[#e7f5ee]",
-      button: "bg-[#17654e] hover:bg-[#104c3b]",
-    }
-  }
-
-  return {
-    heroStart: "#fff8dc",
-    heroMiddle: "#efd783",
-    heroEnd: "#98752b",
-    heroDeep: "#725316",
-    accent: "#5a4010",
-    soft: "#fff7dc",
-    text: "text-[#805b0b]",
-    border: "border-[#dfc56b]",
-    softBg: "bg-[#fff7dc]",
-    button: "bg-[#725316] hover:bg-[#573e0e]",
-  }
-}
-
-const PRODUCT_HERO_THEMES: Record<
-  string,
-  {
-    image: string
-    heroStart: string
-    heroMiddle: string
-    heroEnd: string
-    heroDeep: string
-    accent: string
-  }
-> = {
-  "sweet-island": {
-    image: "/images/cutouts/sweet-island.png",
-    heroStart: "#fff9cf",
-    heroMiddle: "#f1d86d",
-    heroEnd: "#2b5b3b",
-    heroDeep: "#183d2a",
-    accent: "#ffe27a",
-  },
-  "blue-dream": {
-    image: "/images/cutouts/blue-dream-full.png",
-    heroStart: "#f2f6ff",
-    heroMiddle: "#b7cbea",
-    heroEnd: "#5479aa",
-    heroDeep: "#254b78",
-    accent: "#e4bc3e",
-  },
-  og: {
-    image: "/images/cutouts/og.png",
-    heroStart: "#ece9e2",
-    heroMiddle: "#9f9a91",
-    heroEnd: "#363432",
-    heroDeep: "#1b1a19",
-    accent: "#e0b84a",
-  },
-  "og-mint": {
-    image: "/images/cutouts/og-mint.png",
-    heroStart: "#edf5ef",
-    heroMiddle: "#a8c7b0",
-    heroEnd: "#356149",
-    heroDeep: "#183f2c",
-    accent: "#e0bd4a",
-  },
-  "persian-gold": {
-    image: "/images/cutouts/persian-gold.png",
-    heroStart: "#fff1d7",
-    heroMiddle: "#f0aa52",
-    heroEnd: "#a84f0c",
-    heroDeep: "#753306",
-    accent: "#ffe19b",
-  },
-  blueberry: {
-    image: "/images/cutouts/blueberry.png",
-    heroStart: "#eef2ff",
-    heroMiddle: "#aab9e2",
-    heroEnd: "#405c91",
-    heroDeep: "#243c70",
-    accent: "#e4bc3e",
-  },
-  jealousy: {
-    image: "/images/cutouts/jealousy.png",
-    heroStart: "#fae9e7",
-    heroMiddle: "#d9918c",
-    heroEnd: "#922232",
-    heroDeep: "#68101e",
-    accent: "#edc752",
-  },
-  "laughing-buddha": {
-    image: "/images/cutouts/laughing-buddha.png",
-    heroStart: "#fff4c8",
-    heroMiddle: "#ddb94c",
-    heroEnd: "#755311",
-    heroDeep: "#372705",
-    accent: "#fff0a8",
-  },
-}
-
 function splitTags(value: string) {
   return value
     .split(/[•,]/)
@@ -149,24 +29,24 @@ function splitTags(value: string) {
     .filter(Boolean)
 }
 
-export default function StoreProductPage({ params }: { params: { slug: string } }) {
-  const requestedSlug = decodeURIComponent(params.slug).toLowerCase()
-  const product = STORE_PRODUCTS.find((item) => item.slug.toLowerCase() === requestedSlug)
+export default async function StoreProductPage({ params }: { params: { slug: string } }) {
+  const requestedSlug = params.slug.toLowerCase()
+  const catalog = await readPublicCatalog()
+  const product = catalog.find((item) => item.slug.toLowerCase() === requestedSlug)
 
   if (!product) notFound()
 
   const paymentSample = product.type === "sample"
-  const typeStyles = typeTheme(product.type)
-  const productHero = PRODUCT_HERO_THEMES[product.slug]
-  const theme = { ...typeStyles, ...productHero }
+  const theme = productTheme(product)
+  const discount = effectiveDiscount(product.discountPercent)
   const TypeIcon = typeIcon(product.type, product.slug)
   const typeLabel = product.type.charAt(0).toUpperCase() + product.type.slice(1)
-  const availableFormats = product.size.match(/\d+\s*ml/gi)?.map((format) => format.replace(/\s+/g, "")) ?? [product.size]
+  const availableFormats = productFormats(product).map((format) => format.value)
   const flavorTags = splitTags(product.flavor)
   const effectTags = splitTags(product.effects)
   const terpeneValue = product.specs.find((spec) => spec.label.toLowerCase() === "terpenes")?.value
-  const profileTags = terpeneValue ? splitTags(terpeneValue) : [product.grade.replace(/^Premium Grade\s*\|\s*/i, "")]
-  const relatedProducts = STORE_PRODUCTS.filter((item) => item.type !== "sample" && item.slug !== product.slug).slice(0, 4)
+  const profileTags = terpeneValue ? splitTags(terpeneValue) : []
+  const relatedProducts = catalog.filter((item) => item.type !== "sample" && item.slug !== product.slug).slice(0, 4)
   const words = product.name.trim().split(/\s+/)
   const outlineTitle = words.length > 1 ? words[0] : product.name
   const solidTitle = words.length > 1 ? words.slice(1).join(" ") : product.name
@@ -188,7 +68,7 @@ export default function StoreProductPage({ params }: { params: { slug: string } 
     <div className="aura-page min-h-screen">
       <Header />
       <main className="pt-16 md:pt-20">
-        <ProductColorProvider colors={product.colors ?? []}>
+        <ProductColorProvider colors={product.colors ?? []} initialColorId={firstAvailableVariant(product)?.color?.id}>
           <section className="aura-product-hero" style={heroStyle}>
           <div className="relative z-10 mx-auto max-w-[1500px] px-4 pb-16 pt-7 sm:px-6 lg:px-10 lg:pb-24">
             <nav aria-label="Breadcrumb" className="text-[10px] font-bold uppercase tracking-[0.2em] text-[color:var(--hero-deep)]">
@@ -243,7 +123,7 @@ export default function StoreProductPage({ params }: { params: { slug: string } 
                 </div>
               ) : (
                 <ProductGallery
-                  images={[productHero?.image ?? product.image]}
+                  images={[productHeroImage(product)]}
                   productName={product.name}
                   accentColor={theme.heroDeep}
                   softColor={theme.soft}
@@ -269,18 +149,12 @@ export default function StoreProductPage({ params }: { params: { slug: string } 
                   {product.description}
                 </p>
 
-                <ProductPurchaseControls
-                  slug={product.slug}
-                  name={product.name}
-                  image={productHero?.image ?? product.image}
-                  price={product.price}
-                  formats={availableFormats}
-                />
+                <ProductPurchaseControls product={product} />
 
                 {!paymentSample && <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-white/20 pt-6">
                   <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-white/60">Available in</span>
                   {availableFormats.map((format) => {
-                    const isAvailable = isStoreFormatAvailable(product.slug, format)
+                    const isAvailable = isProductFormatAvailable(product, format)
 
                     return (
                       <span
@@ -293,9 +167,9 @@ export default function StoreProductPage({ params }: { params: { slug: string } 
                     )
                   })}
                   <span className="ml-auto flex items-baseline gap-2 text-lg font-bold text-white">
-                    <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.12em] text-white ring-1 ring-white/30">{PERMANENT_DISCOUNT_PERCENT}% off total</span>
+                    {discount > 0 && <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.12em] text-white ring-1 ring-white/30">{discount}% off</span>}
                     {product.price}
-                    <span className="text-sm font-semibold text-white/55">before order discount</span>
+                    {discount > 0 && <span className="text-sm font-semibold text-white/55">before discount</span>}
                   </span>
                 </div>}
               </div>
@@ -313,6 +187,7 @@ export default function StoreProductPage({ params }: { params: { slug: string } 
                   <div>
                     <p className="aura-profile-label">Taste</p>
                     <div className="mt-2 flex flex-wrap gap-2">
+                      {!flavorTags.length && <span className="aura-profile-chip">Not specified</span>}
                       {flavorTags.map((tag) => <span key={tag} className="aura-profile-chip">{tag}</span>)}
                     </div>
                   </div>
@@ -322,6 +197,7 @@ export default function StoreProductPage({ params }: { params: { slug: string } 
                   <div>
                     <p className="aura-profile-label">Effects</p>
                     <div className="mt-2 flex flex-wrap gap-2">
+                      {!effectTags.length && <span className="aura-profile-chip">Not specified</span>}
                       {effectTags.map((tag) => <span key={tag} className="aura-profile-chip">{tag}</span>)}
                     </div>
                   </div>
@@ -329,8 +205,9 @@ export default function StoreProductPage({ params }: { params: { slug: string } 
                 <div className="aura-profile-row">
                   <span className="aura-profile-icon"><Leaf width={20} height={20} aria-hidden="true" /></span>
                   <div>
-                    <p className="aura-profile-label">{terpeneValue ? "Terpenes" : "Strength"}</p>
+                    <p className="aura-profile-label">Terpenes</p>
                     <div className="mt-2 flex flex-wrap gap-2">
+                      {!profileTags.length && <span className="aura-profile-chip">Not specified</span>}
                       {profileTags.map((tag) => <span key={tag} className="aura-profile-chip">{tag}</span>)}
                     </div>
                   </div>

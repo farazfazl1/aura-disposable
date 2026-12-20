@@ -1,9 +1,9 @@
 "use client"
 
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
-import { basketItemUnitPrice, calculateBasketPricing, MAX_ORDER_QUANTITY, volumeDiscountPercent } from "@/lib/pricing"
-import { getStoreProductColors, isStoreFormatAvailable } from "@/lib/storeCatalog"
-import { normalizeCartItemVariant } from "@/components/cart/cartItemVariant"
+import { useCatalog } from "@/components/CatalogProvider"
+import { calculateBasketPricing, MAX_ORDER_QUANTITY, volumeDiscountPercent } from "@/lib/pricing"
+import { productHeroImage, productPriceCents, resolveVariant, type StoreProduct } from "@/lib/storeCatalog"
 
 export type CartItem = {
   id: string
@@ -12,28 +12,36 @@ export type CartItem = {
   image: string
   format: string
   color?: string
+  colorId?: string
   unitPrice: number
   quantity: number
 }
 
 type AddCartItem = Omit<CartItem, "quantity">
+type PricedItem = CartItem & {
+  available: boolean
+  discountPercent?: number | null
+  priceCents: number
+  pricing?: ReturnType<typeof calculateBasketPricing>["lines"][number]
+}
 
 type CartContextValue = {
-  items: CartItem[]
+  items: PricedItem[]
   totalItems: number
   regularQuantity: number
   paymentTest: boolean
   amountToMinimum: number
+  unavailableCount: number
+  overQuantityLimit: boolean
   baseSubtotal: number
   volumeSubtotal: number
   volumeSavings: number
   volumeDiscountPercent: number
   permanentDiscount: number
   total: number
-  tierUnitPrice: number
   isBasketOpen: boolean
   setBasketOpen: (open: boolean) => void
-  addItem: (item: AddCartItem, quantity: number) => void
+  addItem: (item: AddCartItem, quantity: number) => boolean
   updateQuantity: (id: string, quantity: number) => void
   removeItem: (id: string) => void
   clearBasket: () => void
@@ -49,114 +57,102 @@ function clampQuantity(quantity: number) {
 function isCartItem(value: unknown): value is CartItem {
   if (!value || typeof value !== "object") return false
   const item = value as Partial<CartItem>
-
   return (
-    typeof item.id === "string" &&
-    typeof item.slug === "string" &&
-    typeof item.name === "string" &&
-    typeof item.image === "string" &&
+    typeof item.id === "string" && typeof item.slug === "string" &&
+    typeof item.name === "string" && typeof item.image === "string" &&
     typeof item.format === "string" &&
     (item.color === undefined || typeof item.color === "string") &&
-    typeof item.unitPrice === "number" &&
-    Number.isFinite(item.unitPrice) &&
-    typeof item.quantity === "number" &&
-    Number.isFinite(item.quantity)
+    (item.colorId === undefined || typeof item.colorId === "string") &&
+    typeof item.unitPrice === "number" && Number.isFinite(item.unitPrice) &&
+    typeof item.quantity === "number" && Number.isFinite(item.quantity)
   )
 }
 
+function selectedColorId(item: CartItem | AddCartItem) {
+  // Existing baskets stored the stable color ID in the composite cart ID.
+  return item.colorId ?? (item.id.split(":").length === 3 ? item.id.split(":")[2] : undefined)
+}
+
+function resolveCartItem(item: CartItem, product?: StoreProduct): PricedItem {
+  const variant = product && resolveVariant(product, item.format, selectedColorId(item), item.color)
+  if (!product || !variant) return { ...item, available: false, priceCents: Math.round(item.unitPrice * 100) }
+  return {
+    ...item, available: true, name: product.name, color: variant.color?.name,
+    colorId: variant.color?.id, format: variant.format,
+    image: variant.color?.image ?? productHeroImage(product),
+    priceCents: productPriceCents(product), unitPrice: productPriceCents(product) / 100,
+    discountPercent: product.discountPercent,
+  }
+}
+
 export function CartProvider({ children }: { children: ReactNode }) {
-  const [items, setItems] = useState<CartItem[]>([])
+  const { products, refreshCatalog } = useCatalog()
+  const [storedItems, setStoredItems] = useState<CartItem[]>([])
   const [isBasketOpen, setBasketOpen] = useState(false)
   const [isHydrated, setIsHydrated] = useState(false)
 
   useEffect(() => {
     try {
-      const savedBasket = window.localStorage.getItem(STORAGE_KEY)
-      const parsed = savedBasket ? JSON.parse(savedBasket) : []
-
+      const parsed = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "[]")
       if (Array.isArray(parsed)) {
-        setItems(
-          parsed
-            .filter(isCartItem)
-            .filter((item) => isStoreFormatAvailable(item.slug, item.format))
-            .map((item) =>
-              normalizeCartItemVariant(
-                { ...item, quantity: clampQuantity(item.quantity) },
-                getStoreProductColors(item.slug),
-              ),
-            ),
-        )
+        setStoredItems(parsed.filter(isCartItem).map((item) => ({
+          ...item, quantity: clampQuantity(item.quantity),
+        })))
       }
-    } catch {
-      window.localStorage.removeItem(STORAGE_KEY)
-    } finally {
-      setIsHydrated(true)
-    }
+    } catch { /* An unreadable basket can be rebuilt. */ }
+    finally { setIsHydrated(true) }
   }, [])
 
   useEffect(() => {
     if (!isHydrated) return
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items))
-  }, [isHydrated, items])
+    try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(storedItems)) } catch { /* Storage may be unavailable. */ }
+  }, [isHydrated, storedItems])
+
+  useEffect(() => {
+    if (isBasketOpen) void refreshCatalog()
+  }, [isBasketOpen, refreshCatalog])
 
   const value = useMemo<CartContextValue>(() => {
+    const bySlug = new Map(products.map((product) => [product.slug, product]))
+    const items = storedItems.map((item) => resolveCartItem(item, bySlug.get(item.slug)))
+    const availableItems = items.filter((item) => item.available)
+    const { pricing, lines, regularQuantity, paymentTest, amountToMinimum } = calculateBasketPricing(availableItems)
+    const byId = new Map(availableItems.map((item, index) => [item.id, lines[index]]))
+
     const addItem = (item: AddCartItem, quantity: number) => {
-      if (!isStoreFormatAvailable(item.slug, item.format)) return
-
-      const safeQuantity = clampQuantity(quantity)
-      const normalizedItem = normalizeCartItemVariant(item, getStoreProductColors(item.slug))
-
-      setItems((currentItems) => {
-        const existingItem = currentItems.find((currentItem) => currentItem.id === normalizedItem.id)
-
-        if (!existingItem) return [...currentItems, { ...normalizedItem, quantity: safeQuantity }]
-
-        return currentItems.map((currentItem) =>
-          currentItem.id === normalizedItem.id
-            ? { ...currentItem, quantity: clampQuantity(currentItem.quantity + safeQuantity) }
-            : currentItem,
-        )
+      const resolved = resolveCartItem({ ...item, quantity: clampQuantity(quantity) }, bySlug.get(item.slug))
+      if (!resolved.available) return false
+      const { slug, format, colorId } = resolved
+      const canonicalId = [slug, format, colorId].filter(Boolean).join(":")
+      setStoredItems((current) => {
+        const existing = current.find((entry) => {
+          const latest = resolveCartItem(entry, bySlug.get(entry.slug))
+          return latest.available && latest.slug === slug && latest.format === format && latest.colorId === colorId
+        })
+        if (!existing) return [...current, { ...resolved, id: canonicalId }]
+        return current.map((entry) => entry.id === existing.id
+          ? { ...entry, quantity: clampQuantity(entry.quantity + resolved.quantity) } : entry)
       })
       setBasketOpen(true)
-    }
-
-    const updateQuantity = (id: string, quantity: number) => {
-      setItems((currentItems) =>
-        currentItems.map((item) =>
-          item.id === id ? { ...item, quantity: clampQuantity(quantity) } : item,
-        ),
-      )
-    }
-
-    const removeItem = (id: string) => {
-      setItems((currentItems) => currentItems.filter((item) => item.id !== id))
+      return true
     }
 
     const totalItems = items.reduce((total, item) => total + item.quantity, 0)
-    const baseSubtotal = items.reduce((total, item) => total + basketItemUnitPrice(item.slug, item.unitPrice) * item.quantity, 0)
-    const { pricing, regularQuantity, paymentTest, amountToMinimum } = calculateBasketPricing(items)
-
     return {
-      items,
-      totalItems,
-      regularQuantity,
-      paymentTest,
-      amountToMinimum,
-      baseSubtotal,
-      volumeSubtotal: pricing.volumeSubtotal,
-      volumeSavings: baseSubtotal - pricing.volumeSubtotal,
-      volumeDiscountPercent: volumeDiscountPercent(regularQuantity),
-      permanentDiscount: pricing.permanentDiscount,
-      total: pricing.total,
-      tierUnitPrice: pricing.unitPrice,
-      isBasketOpen,
-      setBasketOpen,
-      addItem,
-      updateQuantity,
-      removeItem,
-      clearBasket: () => setItems([]),
+      items: items.map((item) => ({ ...item, pricing: byId.get(item.id) })),
+      totalItems, regularQuantity, paymentTest, amountToMinimum,
+      unavailableCount: items.length - availableItems.length,
+      overQuantityLimit: totalItems > MAX_ORDER_QUANTITY,
+      baseSubtotal: pricing.baseSubtotal, volumeSubtotal: pricing.volumeSubtotal,
+      volumeSavings: pricing.volumeSavings, volumeDiscountPercent: volumeDiscountPercent(regularQuantity),
+      permanentDiscount: pricing.permanentDiscount, total: pricing.total,
+      isBasketOpen, setBasketOpen, addItem,
+      updateQuantity: (id, quantity) => setStoredItems((current) =>
+        current.map((item) => item.id === id ? { ...item, quantity: clampQuantity(quantity) } : item)),
+      removeItem: (id) => setStoredItems((current) => current.filter((item) => item.id !== id)),
+      clearBasket: () => setStoredItems([]),
     }
-  }, [isBasketOpen, items])
+  }, [isBasketOpen, storedItems, products])
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>
 }

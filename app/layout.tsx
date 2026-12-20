@@ -3,9 +3,6 @@ import { Toaster } from "@/components/ui/toaster"
 import type { Metadata } from "next"
 import "./globals.css"
 import type { ReactNode } from "react"
-import { CartProvider } from "@/components/cart/CartProvider"
-import BasketDrawer from "@/components/cart/BasketDrawer"
-import AgeGate from "@/components/AgeGate"
 
 export const metadata: Metadata = {
   title: "AURA - Premium Disposable Vapes",
@@ -64,29 +61,12 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <link
-          rel="icon"
-          type="image/png"
-          sizes="32x32"
-          href="https://hebbkx1anhila5yf.public.blob.vercel-storage.com/LOGO-vkTxr7AVIvz95MEazBJ1jHjkPbCnwx.png"
-        />
-        <link
-          rel="apple-touch-icon"
-          sizes="180x180"
-          href="https://hebbkx1anhila5yf.public.blob.vercel-storage.com/LOGO-vkTxr7AVIvz95MEazBJ1jHjkPbCnwx.png"
-        />
         <meta name="theme-color" content="#f7f6f2" />
       </head>
       <body>
         <ThemeProvider attribute="class" forcedTheme="light" enableSystem={false}>
-          <AgeGate />
-          <div id="aura-site-shell">
-            <CartProvider>
-              {children}
-              <BasketDrawer />
-              <Toaster />
-            </CartProvider>
-          </div>
+          {children}
+          <Toaster />
         </ThemeProvider>
       </body>
     </html>

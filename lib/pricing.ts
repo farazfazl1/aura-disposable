@@ -53,55 +53,79 @@ export function nextTierForQuantity(quantity: number): VolumeTier | null {
 
 export function volumeDiscountPercent(quantity: number): number {
   const unitPrice = unitPriceForQuantity(quantity)
-  return Math.round((1 - unitPrice / BASE_UNIT_PRICE) * 100)
+  return Math.round((1 - unitPrice / BASE_UNIT_PRICE) * 10_000) / 100
 }
 
-function roundCurrency(amount: number): number {
-  return Math.round((amount + Number.EPSILON) * 100) / 100
+export function effectiveDiscount(discountPercent: number | null | undefined) {
+  return discountPercent ?? PERMANENT_DISCOUNT_PERCENT
 }
 
-export function calculateOrderPricing(quantity: number) {
-  const safeQuantity = Math.min(MAX_ORDER_QUANTITY, Math.max(0, Math.floor(quantity)))
-  const unitPrice = unitPriceForQuantity(Math.max(1, safeQuantity))
-  const volumeSubtotal = roundCurrency(unitPrice * safeQuantity)
-  const permanentDiscount = roundCurrency(volumeSubtotal * (PERMANENT_DISCOUNT_PERCENT / 100))
-  const total = roundCurrency(volumeSubtotal - permanentDiscount)
-
-  return {
-    quantity: safeQuantity,
-    unitPrice,
-    volumeSubtotal,
-    permanentDiscount,
-    total,
-  }
+export function quantityUnitPriceCents(basePriceCents: number, quantity: number) {
+  return Math.round(basePriceCents * unitPriceForQuantity(quantity) / BASE_UNIT_PRICE)
 }
 
 export function basketItemUnitPrice(slug: string, regularUnitPrice: number) {
   return isPaymentSample(slug) ? PAYMENT_SAMPLE_UNIT_PRICE : regularUnitPrice
 }
 
-export function calculateBasketPricing(items: readonly { slug: string; quantity: number }[]) {
-  let regularQuantity = 0
-  let sampleQuantity = 0
-  for (const item of items) {
-    if (isPaymentSample(item.slug)) sampleQuantity += item.quantity
-    else regularQuantity += item.quantity
-  }
+export type PricingItem = {
+  slug: string
+  quantity: number
+  priceCents?: number
+  discountPercent?: number | null
+}
 
-  const regular = calculateOrderPricing(regularQuantity)
-  const sampleTotal = sampleQuantity * PAYMENT_SAMPLE_UNIT_PRICE
+export function calculateBasketPricing(items: readonly PricingItem[]) {
+  const regularQuantity = items.reduce((count, item) => count + (isPaymentSample(item.slug) ? 0 : item.quantity), 0)
+  const sampleQuantity = items.reduce((count, item) => count + (isPaymentSample(item.slug) ? item.quantity : 0), 0)
+  const productSubtotals = new Map<string, number>()
+  const lines = items.map((item) => {
+    const sample = isPaymentSample(item.slug)
+    const basePriceCents = sample ? PAYMENT_SAMPLE_UNIT_PRICE * 100 : (item.priceCents ?? BASE_UNIT_PRICE * 100)
+    const unitPriceCents = sample ? basePriceCents : quantityUnitPriceCents(basePriceCents, regularQuantity)
+    const discountPercent = sample ? 0 : effectiveDiscount(item.discountPercent)
+    const baseSubtotalCents = basePriceCents * item.quantity
+    const volumeSubtotalCents = unitPriceCents * item.quantity
+    // Round each product's discount once, even when its units span several cart lines.
+    const discountBasisPoints = Math.round(discountPercent * 100)
+    const productKey = JSON.stringify([item.slug, basePriceCents, discountBasisPoints])
+    const previousSubtotal = productSubtotals.get(productKey) ?? 0
+    const productSubtotal = previousSubtotal + volumeSubtotalCents
+    productSubtotals.set(productKey, productSubtotal)
+    const discountCents = Math.round(productSubtotal * discountBasisPoints / 10_000)
+      - Math.round(previousSubtotal * discountBasisPoints / 10_000)
+    return {
+      basePriceCents, unitPriceCents, discountPercent, baseSubtotalCents,
+      volumeSubtotalCents, discountCents, totalCents: volumeSubtotalCents - discountCents,
+    }
+  })
+  const baseSubtotalCents = lines.reduce((sum, line) => sum + line.baseSubtotalCents, 0)
+  const volumeSubtotalCents = lines.reduce((sum, line) => sum + line.volumeSubtotalCents, 0)
+  const discountCents = lines.reduce((sum, line) => sum + line.discountCents, 0)
+  const totalCents = volumeSubtotalCents - discountCents
+
   const paymentTest = regularQuantity === 0 && sampleQuantity > 0
-  const amountToMinimum = paymentTest ? 0 : Math.max(0, MINIMUM_ORDER_TOTAL - regular.total)
+  const merchandiseCents = totalCents - sampleQuantity * PAYMENT_SAMPLE_UNIT_PRICE * 100
+  const amountToMinimum = paymentTest ? 0 : Math.max(0, MINIMUM_ORDER_TOTAL * 100 - merchandiseCents) / 100
 
   return {
     regularQuantity,
     paymentTest,
     amountToMinimum,
-    pricing: sampleQuantity ? {
-      ...regular,
-      quantity: regular.quantity + sampleQuantity,
-      volumeSubtotal: roundCurrency(regular.volumeSubtotal + sampleTotal),
-      total: roundCurrency(regular.total + sampleTotal),
-    } : regular,
+    lines,
+    pricing: {
+      quantity: regularQuantity + sampleQuantity,
+      unitPrice: unitPriceForQuantity(regularQuantity),
+      baseSubtotal: baseSubtotalCents / 100,
+      volumeSubtotal: volumeSubtotalCents / 100,
+      volumeSavings: (baseSubtotalCents - volumeSubtotalCents) / 100,
+      permanentDiscount: discountCents / 100,
+      total: totalCents / 100,
+      totalCents,
+    },
   }
+}
+
+export function calculateOrderPricing(quantity: number) {
+  return calculateBasketPricing([{ slug: "", quantity: Math.min(MAX_ORDER_QUANTITY, Math.max(0, Math.floor(quantity))) }]).pricing
 }

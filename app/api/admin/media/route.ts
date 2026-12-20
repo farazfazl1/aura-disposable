@@ -1,0 +1,27 @@
+import { z } from "zod"
+import { MAX_IMAGE_BYTES, MAX_IMAGE_MB, mediaKinds } from "@/lib/catalog-model"
+import { AdminError, adminFailure, adminJson, requireAdmin } from "@/lib/server/admin-auth"
+import { listMedia, uploadMedia } from "@/lib/server/catalog-media"
+
+export const runtime = "nodejs"
+export const dynamic = "force-dynamic"
+
+export async function GET(request: Request) {
+  try {
+    return adminJson(await listMedia(await requireAdmin(request)))
+  } catch (error) { return adminFailure(error) }
+}
+
+export async function POST(request: Request) {
+  try {
+    const access = await requireAdmin(request, true)
+    if (Number(request.headers.get("content-length")) > MAX_IMAGE_BYTES + 32_000) {
+      throw new AdminError(`Choose an image up to ${MAX_IMAGE_MB} MB.`, 413)
+    }
+    const form = await request.formData()
+    const kind = z.enum(mediaKinds).safeParse(form.get("kind"))
+    const file = form.get("file")
+    if (!kind.success || !(file instanceof File)) throw new AdminError("Choose an image and its intended use.")
+    return adminJson(await uploadMedia(access, file, kind.data), 201)
+  } catch (error) { return adminFailure(error) }
+}

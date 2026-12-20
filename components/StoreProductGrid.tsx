@@ -5,8 +5,8 @@ import Link from "next/link"
 import { ArrowUpRight, CreditCard, SunMoon, Zap } from "lucide-react"
 import { motion, useReducedMotion } from "framer-motion"
 import { MoonIcon, SunIcon } from "@/components/Icons"
-import type { StoreProduct } from "@/lib/storeCatalog"
-import { PERMANENT_DISCOUNT_PERCENT } from "@/lib/pricing"
+import { firstAvailableVariant, productListingImage, productFormats, isProductFormatAvailable, type StoreProduct } from "@/lib/storeCatalog"
+import { effectiveDiscount } from "@/lib/pricing"
 
 const PRODUCT_ACCENTS: Record<string, { background: string; foreground: string }> = {
   "sweet-island": { background: "#e8c84d", foreground: "#15150d" },
@@ -34,6 +34,9 @@ export default function StoreProductGrid({ products }: { products: StoreProduct[
     <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-5 sm:gap-y-10 xl:grid-cols-4">
       {products.map((product, index) => {
         const paymentSample = product.type === "sample"
+        const discount = effectiveDiscount(product.discountPercent)
+        const inStock = Boolean(firstAvailableVariant(product))
+        const sizes = productFormats(product).filter(({ value }) => isProductFormatAvailable(product, value)).map(({ value }) => value)
         const TypeIcon = getProductIcon(product)
         const accent = PRODUCT_ACCENTS[product.slug] ?? { background: "#17201b", foreground: "#ffffff" }
 
@@ -56,7 +59,7 @@ export default function StoreProductGrid({ products }: { products: StoreProduct[
                   </div>
                 ) : (
                   <Image
-                    src={`/images/listing/${product.slug}.webp`}
+                    src={productListingImage(product)}
                     alt={`${product.name} Aura vape with ${product.flavor} flavor notes`}
                     fill
                     priority={index < 4}
@@ -64,9 +67,9 @@ export default function StoreProductGrid({ products }: { products: StoreProduct[
                     className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.035]"
                   />
                 )}
-                <span className="absolute left-4 top-4 rounded-full bg-[#6f42c1] px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-white shadow-[0_6px_18px_rgba(0,0,0,0.28)]">
-                  {paymentSample ? "Payment test" : `${PERMANENT_DISCOUNT_PERCENT}% off total`}
-                </span>
+                {(paymentSample || discount > 0 || !inStock) && <span className="absolute left-4 top-4 rounded-full bg-[#6f42c1] px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-white shadow-[0_6px_18px_rgba(0,0,0,0.28)]">
+                  {paymentSample ? "Payment test" : !inStock ? "Out of stock" : `${discount}% off`}
+                </span>}
                 <span className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-black/35 text-white opacity-0 backdrop-blur-md transition-all duration-300 group-hover:opacity-100 group-focus-within:opacity-100">
                   <ArrowUpRight size={18} aria-hidden="true" />
                 </span>
@@ -100,10 +103,10 @@ export default function StoreProductGrid({ products }: { products: StoreProduct[
 
               <div className="mt-auto flex flex-col gap-3 border-t border-[#dfe5df] pt-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4 sm:pt-4">
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#89938c]">{product.size}</p>
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#89938c]">{inStock ? paymentSample ? "Sample" : sizes.join(" • ") : "Out of stock"}</p>
                   <div className="mt-1 flex items-baseline gap-2">
                     <p className="text-lg font-bold text-[#17201b] sm:text-xl">{product.price}</p>
-                    {!paymentSample && <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#89938c]">before order discount</span>}
+                    {!paymentSample && discount > 0 && <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#89938c]">before discount</span>}
                   </div>
                 </div>
                 <Link

@@ -1,9 +1,9 @@
 import { z } from "zod"
-import { checkoutAddressSchema, deliveryAddressSchema, formatCheckoutAddress, zipCodeSchema } from "@/lib/checkout-address"
+import { checkoutAddressSchema, zipCodeSchema } from "@/lib/checkout-address"
 import { createPayKingsOrderId, submitPayKingsPayment } from "@/lib/paykings"
 import { calculateCheckoutTotal, noCheckoutCharges, type PayKingsCheckout, type PayKingsOrder, type PayKingsResult } from "@/lib/paykings-checkout"
-import { basketItemUnitPrice, calculateBasketPricing, MAX_ORDER_QUANTITY, MINIMUM_ORDER_TOTAL, PERMANENT_DISCOUNT_PERCENT } from "@/lib/pricing"
-import { isStoreFormatAvailable, STORE_PRODUCTS } from "@/lib/storeCatalog"
+import { checkoutItemsSchema, orderCustomerSchema, orderSnapshot, quoteOrder } from "@/lib/order-quote"
+import type { StoreProduct } from "@/lib/storeCatalog"
 
 export type PayKingsReservation = {
   order_id: string
@@ -19,25 +19,14 @@ export type PayKingsOrders = {
   record(order: PayKingsOrder, result: Awaited<ReturnType<typeof submitPayKingsPayment>>): Promise<PayKingsOrder>
 }
 
-const phone = /^\+?1?\s?\(?[2-9]\d{2}\)?[\s.\-]?\d{3}[\s.\-]?\d{4}$/
 const attemptIdSchema = z.string().uuid()
-const checkoutSchema = z.object({
+const checkoutSchema = orderCustomerSchema.extend({
   attemptId: attemptIdSchema,
   paymentToken: z.string().trim().min(1).max(256),
   expectedAmountCents: z.number().int().positive().optional(),
   billingZip: zipCodeSchema.optional(),
   billingAddress: checkoutAddressSchema.optional(),
-  name: z.string().trim().min(1).max(120),
-  email: z.string().trim().email().max(254),
-  phone: z.string().trim().regex(phone).max(35),
-  address: z.union([deliveryAddressSchema, z.string().trim().min(1).max(300)]),
-  deliveryArea: z.literal("orange-county"),
-  items: z.array(z.object({
-    slug: z.string().trim().toLowerCase().min(1).max(80),
-    format: z.string().trim().toLowerCase().min(1).max(12),
-    color: z.string().trim().min(1).max(60).optional(),
-    quantity: z.number().int().min(1).max(MAX_ORDER_QUANTITY),
-  })).min(1).max(MAX_ORDER_QUANTITY),
+  items: checkoutItemsSchema,
 })
 
 export function payKingsOrderResponse(order: PayKingsOrder) {
@@ -75,20 +64,17 @@ export async function readPayKingsCheckout(
 
 export async function startPayKingsCheckout(
   request: Request,
-  { checkout, apiKey, origin, orders }: {
+  { checkout, apiKey, origin, orders, readProducts }: {
     checkout: PayKingsCheckout
     apiKey?: string
     origin: string
     orders?: PayKingsOrders
+    readProducts: () => Promise<StoreProduct[]>
   },
 ) {
-  if ((checkout.mode !== "live" && checkout.mode !== "test") || !apiKey || !orders) {
-    return Response.json({ error: "Online payment is currently unavailable." }, { status: 503 })
-  }
   if (request.headers.get("origin") !== origin) {
     return Response.json({ error: "Checkout must start from the Aura store." }, { status: 403 })
   }
-  const mode = checkout.mode
 
   const rawBody = await request.text()
   if (rawBody.length > 64_000) {
@@ -106,71 +92,42 @@ export async function startPayKingsCheckout(
   }
 
   const { attemptId, paymentToken, expectedAmountCents, billingZip, billingAddress, items, ...customer } = parsed.data
-  const deliveryAddress = typeof customer.address === "string" ? undefined : customer.address
-  const cardAddress = billingAddress ?? deliveryAddress
-  const quantity = items.reduce((sum, item) => sum + item.quantity, 0)
-  if (quantity > MAX_ORDER_QUANTITY) {
-    return Response.json({ error: `An order can contain up to ${MAX_ORDER_QUANTITY} items.` }, { status: 400 })
+  if (!orders) return Response.json({ error: "Online payment is currently unavailable." }, { status: 503 })
+
+  // An attempt ID identifies the first reserved order, including orders created
+  // before catalog or snapshot changes. Check it before quoting a new order.
+  try {
+    const existing = await orders.find(attemptId)
+    if (existing) return payKingsOrderResponse(existing)
+  } catch {
+    return Response.json({ error: "Order status is temporarily unavailable." }, { status: 503 })
   }
 
-  const { pricing, paymentTest, amountToMinimum } = calculateBasketPricing(items)
-  if (amountToMinimum > 0) {
-    return Response.json({ error: `The minimum order is $${MINIMUM_ORDER_TOTAL} after discounts.` }, { status: 400 })
+  if ((checkout.mode !== "live" && checkout.mode !== "test") || !apiKey) {
+    return Response.json({ error: "Online payment is currently unavailable." }, { status: 503 })
   }
-  const totals = calculateCheckoutTotal(Math.round(pricing.total * 100), paymentTest ? noCheckoutCharges : checkout.charges)
-  if (mode === "live" && totals.totalCents !== expectedAmountCents) {
-    return Response.json({ error: "The order total changed. Reopen checkout to review the amount." }, { status: 400 })
+  const mode = checkout.mode
+  const deliveryAddress = typeof customer.address === "string" ? undefined : customer.address
+  const cardAddress = billingAddress ?? deliveryAddress
+  let catalog: StoreProduct[]
+  try { catalog = await readProducts() } catch {
+    return Response.json({ error: "The catalog is temporarily unavailable." }, { status: 503 })
+  }
+  const quote = quoteOrder(catalog, items)
+  if ("error" in quote) return Response.json({ error: quote.error }, { status: 400 })
+  const totals = calculateCheckoutTotal(quote.pricing.totalCents, quote.paymentTest ? noCheckoutCharges : checkout.charges)
+  // The existing payment ledger stores amount_cents as a PostgreSQL integer.
+  if (totals.totalCents > 2_147_483_647) {
+    return Response.json({ error: "The order amount is too large. Reduce the quantity and try again." }, { status: 400 })
+  }
+  if ((mode === "live" || expectedAmountCents !== undefined) && totals.totalCents !== expectedAmountCents) {
+    return Response.json({ error: "The order total changed. Review your basket and confirm the new amount." }, { status: 400 })
   }
   if (checkout.billingZipRequired && !cardAddress && !billingZip) {
     return Response.json({ error: "Enter the ZIP code for the card billing address." }, { status: 400 })
   }
 
-  const lines = items.map((item) => {
-    const product = STORE_PRODUCTS.find((entry) => entry.slug === item.slug)
-    if (!product || !isStoreFormatAvailable(item.slug, item.format)) return null
-
-    const colors = product.colors ?? []
-    const color = colors.find((option) => option.name.toLowerCase() === item.color?.toLowerCase())
-    if (item.color && !color) return null
-
-    return {
-      ...item,
-      name: product.name,
-      color: color?.name ?? colors[0]?.name,
-      unitPrice: basketItemUnitPrice(item.slug, pricing.unitPrice),
-    }
-  })
-  const validLines = lines.filter((line) => line !== null)
-  if (validLines.length !== lines.length) {
-    return Response.json({ error: "One of the selected products or variants is unavailable." }, { status: 400 })
-  }
-
-  const order = {
-    customer: typeof customer.address === "string"
-      ? customer
-      : { ...customer, address: formatCheckoutAddress(customer.address) },
-    items: validLines,
-    pricing,
-    currency: "USD",
-  }
-  const orderDetails = mode === "test" ? { ...order, deliveryAddress } : {
-    ...order,
-    quantity,
-    totals,
-    productName: validLines.map((line) => `${line.quantity}× ${line.name} ${line.format}${line.color ? ` ${line.color}` : ""}`).join(", "),
-    deliveryNote: JSON.stringify({
-      kind: "basket_order",
-      ...(paymentTest && { paymentTest: true }),
-      volumeSubtotal: pricing.volumeSubtotal,
-      permanentDiscount: pricing.permanentDiscount,
-      discountPercent: PERMANENT_DISCOUNT_PERCENT,
-      shipping: totals.shippingCents / 100,
-      tax: totals.taxCents / 100,
-      subtotal: totals.totalCents / 100,
-      deliveryAddress,
-      items: validLines.map((line) => ({ ...line, lineTotal: line.unitPrice * line.quantity })),
-    }),
-  }
+  const orderDetails = orderSnapshot(customer, quote, totals)
   const fingerprintPayload = JSON.stringify(billingAddress ? { ...orderDetails, billingAddress } : orderDetails)
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(fingerprintPayload))
   const fingerprint = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")
@@ -193,10 +150,8 @@ export async function chargePayKingsOrder(
     const reserved = await orders.reserve(order)
     if (!reserved) {
       const existing = await orders.find(order.attempt_id)
-      if (!existing || existing.fingerprint !== order.fingerprint) {
-        return Response.json({ error: "This checkout attempt belongs to an earlier order." }, { status: 409 })
-      }
-      return payKingsOrderResponse(existing)
+      if (existing) return payKingsOrderResponse(existing)
+      return Response.json({ error: "Checkout could not confirm the order. Check its status before trying again." }, { status: 503 })
     }
 
     const payment = await submitPayKingsPayment({ ...paymentInput, orderId: order.order_id })

@@ -61,6 +61,16 @@ module.exports = {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        sidebar: {
+          DEFAULT: "#17362d",
+          foreground: "#edf5ee",
+          primary: "#d5eba9",
+          "primary-foreground": "#17362d",
+          accent: "#27483c",
+          "accent-foreground": "#ffffff",
+          border: "#365447",
+          ring: "#d5eba9",
+        },
         text: {
           light: "#1F2937",
           dark: "#F9FAFB",
