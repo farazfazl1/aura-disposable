@@ -14,6 +14,13 @@ export const shortDate = (date: string) => new Date(date).toLocaleDateString("en
 
 export const categoryName = (value: string) => value.charAt(0).toUpperCase() + value.slice(1)
 
+export const productStatusLabels: Record<ProductStatus, string> = {
+  active: "Active",
+  inactive: "Inactive",
+  draft: "Draft",
+  archived: "Hidden",
+}
+
 const categoryColors: Record<ProductCategory, string> = {
   indica: "bg-[#f0e9fa] text-[#654198]",
   sativa: "bg-[#fbf0d7] text-[#896116]",
@@ -32,7 +39,7 @@ export function CategoryBadge({ type }: { type: ProductCategory }) {
 
 export function ProductStatusBadge({ status }: { status: ProductStatus }) {
   return <Badge className={cn("gap-1.5 border-none font-medium", statusColors[status])}>
-    <span className="size-1.5 shrink-0 rounded-full bg-current" />{categoryName(status)}
+    <span className="size-1.5 shrink-0 rounded-full bg-current" />{productStatusLabels[status]}
   </Badge>
 }
 
@@ -94,7 +101,7 @@ export function EmptyState({ title, description, action }: { title: string; desc
 
 export function AssetThumbnail({ src, alt, className }: { src?: string; alt: string; className?: string }) {
   return <div className={cn("relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-muted", className)}>
-    {src ? <img src={src} alt={alt} loading="lazy" className="h-full w-full object-cover" />
+    {src ? <img src={src} alt={alt} loading="lazy" decoding="async" className="h-full w-full object-cover" />
       : <ImageIcon className="size-5 text-muted-foreground" aria-label="No image" />}
   </div>
 }

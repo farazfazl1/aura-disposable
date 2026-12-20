@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, ArrowUpRight, Eye, Loader2, Plus, Save, X } from "lucide-react"
+import { ArrowLeft, ArrowUpRight, Eye, EyeOff, Loader2, Plus, Save, Undo2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -16,7 +16,7 @@ import { adminRequest, useAdminQuery } from "@/components/admin/admin-api"
 import { categoryName, currency, ErrorState, LoadingState, PageHeading, ProductStatusBadge } from "@/components/admin/admin-ui"
 import { ImagePreview, MediaField } from "@/components/admin/MediaPicker"
 import ProductVariants from "@/components/admin/ProductVariants"
-import { categories, newProductData, productData, productDataSchema, type ProductData, type ProductRecord, type ProductStatus } from "@/lib/catalog-model"
+import { activeVariantCount, categories, isStorefrontStatus, newProductData, productData, productDataSchema, type ProductData, type ProductRecord, type ProductStatus } from "@/lib/catalog-model"
 import { calculateBasketPricing, effectiveDiscount, PERMANENT_DISCOUNT_PERCENT } from "@/lib/pricing"
 import { productTheme } from "@/lib/product-appearance"
 import { cn } from "@/lib/utils"
@@ -53,6 +53,7 @@ function PreviewDialog({ product, slug, open, onOpenChange }: { product: Product
   const name = product.name || "Product name"
   const [firstWord, ...otherWords] = name.split(/\s+/)
   const discount = effectiveDiscount(product.discountPercent)
+  const unavailable = product.status === "inactive" || (product.status === "active" && activeVariantCount(product) === 0)
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="max-h-[90svh] w-[calc(100%-24px)] max-w-[920px] overflow-y-auto rounded-xl">
       <DialogHeader className="text-left"><DialogTitle>Storefront preview</DialogTitle><DialogDescription>Review the listing cover and the full hero image before saving.</DialogDescription></DialogHeader>
@@ -61,7 +62,11 @@ function PreviewDialog({ product, slug, open, onOpenChange }: { product: Product
         <div className="flex gap-1"><Button variant={!mobile ? "default" : "outline"} size="sm" onClick={() => setMobile(false)}>Desktop</Button><Button variant={mobile ? "default" : "outline"} size="sm" onClick={() => setMobile(true)}>Mobile</Button></div>
       </div>
       <div className={cn("mx-auto grid w-full gap-4", mobile ? "max-w-[360px]" : "sm:grid-cols-[200px_minmax(0,1fr)]")}>
-        <div className="space-y-2"><h3 className="text-xs font-semibold text-muted-foreground">Listing cover</h3><div className="relative overflow-hidden rounded-lg border"><ImagePreview kind="listing" source={product.listingImage} name={name} className="aspect-square rounded-none border-none" />{discount > 0 && <span className="absolute left-2 top-2 rounded-full bg-[#6f42c1] px-2 py-1 text-[10px] font-bold text-white">{discount}% off</span>}<div className="space-y-1 p-3"><p className="break-words font-bold uppercase">{name}</p><p className="text-xs text-muted-foreground">{categoryName(product.type)}</p><p className="font-semibold">{currency.format(product.priceCents / 100)}</p></div></div></div>
+        <div className="space-y-2"><h3 className="text-xs font-semibold text-muted-foreground">Listing cover</h3><div className="overflow-hidden rounded-lg border"><div className="relative">
+          <ImagePreview kind="listing" source={product.listingImage} name={name} className="aspect-square rounded-none border-none" />
+          {unavailable && <div aria-hidden="true" className="aura-unavailable-hatch" />}
+          {(unavailable || discount > 0) && <span className={cn("absolute left-2 top-2 rounded-full px-2 py-1 text-[10px] font-bold text-white", unavailable ? "bg-[#26332c]" : "bg-[#6f42c1]")}>{unavailable ? "Out of stock" : `${discount}% off`}</span>}
+        </div><div className="space-y-1 p-3"><p className="break-words font-bold uppercase">{name}</p><p className="text-xs text-muted-foreground">{categoryName(product.type)}</p><p className="font-semibold">{currency.format(product.priceCents / 100)}</p></div></div></div>
         <div className="space-y-2"><h3 className="text-xs font-semibold text-muted-foreground">Product hero</h3><div className="relative isolate flex min-h-[310px] flex-col items-center overflow-hidden rounded-xl border" style={{ background: `linear-gradient(180deg, ${theme.heroStart}, ${theme.heroMiddle}, ${theme.heroEnd})` }}>
           <div className="absolute inset-x-3 top-7 text-center font-black uppercase leading-[0.86] tracking-[-0.06em]" style={{ fontSize: mobile ? "40px" : "clamp(35px, 5vw, 65px)", color: theme.heroDeep, fontFamily: '"Archivo Black", Inter, sans-serif', overflowWrap: "anywhere" }}>
             <span className="block text-transparent" style={{ WebkitTextStroke: `1.5px ${theme.heroDeep}` }}>{firstWord}</span>
@@ -135,7 +140,7 @@ function Editor({ initial }: { initial?: ProductRecord }) {
       setRecord(updated); setProduct(productData(updated))
       setPriceInput((updated.priceCents / 100).toFixed(2)); setDiscountInput(updated.discountPercent === null ? "" : String(updated.discountPercent))
       setDirty(false)
-      toast({ title: updated.status === "active" ? "Product published" : "Product saved", description: updated.name })
+      toast({ title: updated.status === "active" ? "Product published" : updated.status === "inactive" ? "Product marked out of stock" : updated.status === "archived" ? "Product hidden" : "Product saved", description: updated.name })
       if (!record) router.replace(`/admin-aura/products/${updated.id}`)
     } catch (failure) { setError((failure as Error).message) }
     finally { setSaving(false) }
@@ -149,7 +154,7 @@ function Editor({ initial }: { initial?: ProductRecord }) {
     <Link href="/admin-aura/products" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-[#17362d]"><ArrowLeft className="size-4" />Back to products</Link>
     <div className="lg:sticky lg:top-16 z-10 bg-[#f7f8f4]/95 py-2 backdrop-blur"><PageHeading title={record ? record.name : "New product"} description={record ? `/store/${record.slug}` : "Add a product to your catalog."}
       actions={<><Button variant="outline" onClick={() => setPreview(true)}><Eye />Preview</Button>
-        {record?.status === "active" && <Button variant="outline" size="icon" asChild><Link aria-label="View product on storefront" href={`/store/${record.slug}`} target="_blank"><ArrowUpRight /></Link></Button>}
+        {record && isStorefrontStatus(record.status) && <Button variant="outline" size="icon" asChild><Link aria-label="View product on storefront" href={`/store/${record.slug}`} target="_blank" prefetch={false}><ArrowUpRight /></Link></Button>}
         <Button size="lg" type="submit" form="aura-product-form" disabled={saving}>{saving ? <Loader2 className="animate-spin" /> : <Save />}{saving ? "Saving…" : "Save product"}</Button></>} /></div>
     {error && <ErrorState error={error} />}
     <form id="aura-product-form" onSubmit={save} className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(300px,1fr)]">
@@ -175,9 +180,17 @@ function Editor({ initial }: { initial?: ProductRecord }) {
           <CardContent className="space-y-3 px-5 py-4">
             <Label htmlFor="visibility-select">Product status</Label>
             <Select value={product.status} onValueChange={(value) => change({ status: value as ProductStatus })}>
-              <SelectTrigger id="visibility-select"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="draft">Draft</SelectItem><SelectItem value="active">Active</SelectItem><SelectItem value="inactive">Inactive</SelectItem>{product.status === "archived" && <SelectItem value="archived">Archived</SelectItem>}</SelectContent>
+              <SelectTrigger id="visibility-select"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="draft">Draft</SelectItem><SelectItem value="active">Active</SelectItem><SelectItem value="inactive">Inactive · Out of stock</SelectItem>{product.status === "archived" && <SelectItem value="archived">Hidden</SelectItem>}</SelectContent>
             </Select>
-            <p className="text-xs leading-5 text-muted-foreground">{product.status === "active" ? "Visible in the storefront after saving. Only enabled variants can be purchased." : "Hidden from the storefront. Set to Active when ready to sell."}</p>
+            <p className="text-xs leading-5 text-muted-foreground">{
+              product.status === "active" ? "Visible in the storefront. Enabled variants can be purchased."
+                : product.status === "inactive" ? "Visible with a hatched out-of-stock cover. All sizes and colors are unavailable for purchase."
+                  : product.status === "archived" ? "Hidden from the storefront. Product details and history are retained."
+                    : "A private draft, ready to publish when the product information is complete."
+            } Save product to apply your changes.</p>
+            {record && (product.status === "archived"
+              ? <Button type="button" variant="outline" size="sm" onClick={() => change({ status: "draft" })}><Undo2 />Restore as draft</Button>
+              : <Button type="button" variant="outline" size="sm" className="text-red-700 hover:text-red-800" onClick={() => change({ status: "archived" })}><EyeOff />Hide on save</Button>)}
           </CardContent>
         </Card>
         <Card className="rounded-xl shadow-none">

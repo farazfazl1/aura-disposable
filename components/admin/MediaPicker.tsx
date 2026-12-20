@@ -20,7 +20,7 @@ export function ImagePreview({ source, name, kind, gradient, className }: {
   return <div className={cn("flex items-center justify-center overflow-hidden rounded-lg border",
     kind === "hero" ? "aura-admin-checkerboard" : "bg-[#f0f3ed]", className)}
     style={gradient ? { background: gradient } : undefined}>
-    {source ? <img src={source} alt={name} className={cn("h-full w-full", kind === "hero" ? "object-contain p-2" : "object-cover")} />
+    {source ? <img src={source} alt={name} loading="lazy" decoding="async" className={cn("h-full w-full", kind === "hero" ? "object-contain p-2" : "object-cover")} />
       : <ImagePlus className="size-7 text-[#8b9b90]" aria-hidden="true" />}
   </div>
 }

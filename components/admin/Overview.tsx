@@ -15,6 +15,7 @@ import { type PurchaseRequest, orderTotal } from "@/lib/admin-orders"
 
 type OverviewData = {
   pending: number; active: number; variants: number; drafts: number; outOfStock: number
+  inactive: number
   recent: PurchaseRequest[]; recentProducts: ProductRecord[]
 }
 
@@ -48,8 +49,9 @@ export default function Overview() {
           </Card>
         </Link>)}
       </div>
-      {(data.drafts > 0 || data.outOfStock > 0) && <div className="flex flex-wrap gap-3">
+      {(data.drafts > 0 || data.inactive > 0 || data.outOfStock > 0) && <div className="flex flex-wrap gap-3">
         {data.drafts > 0 && <Button asChild variant="outline"><Link href="/admin-aura/products?status=draft"><FileText />{data.drafts} draft{data.drafts === 1 ? "" : "s"}</Link></Button>}
+        {data.inactive > 0 && <Button asChild variant="outline"><Link href="/admin-aura/products?status=inactive"><ArrowDownRight />{data.inactive} inactive</Link></Button>}
         {data.outOfStock > 0 && <Button asChild variant="outline"><Link href="/admin-aura/products?status=active"><ArrowDownRight />{data.outOfStock} out of stock</Link></Button>}
       </div>}
       <Card className="rounded-xl shadow-none">
@@ -80,7 +82,7 @@ export default function Overview() {
         <CardContent className="grid gap-3 px-5 pb-5 pt-0 sm:grid-cols-2 lg:grid-cols-4">
           {data.recentProducts.map((product) => <Link key={product.id} href={`/admin-aura/products/${product.id}`} className="group rounded-xl border bg-white p-3 hover:border-[#94ab9e]">
             <div className="flex items-center gap-3"><AssetThumbnail className="size-[54px]" src={product.listingImage} alt={product.name} />
-              <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold group-hover:underline">{product.name}</p><p className="mt-1 text-xs text-muted-foreground">{activeVariantCount(product)} variant{activeVariantCount(product) === 1 ? "" : "s"}</p></div>
+              <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold group-hover:underline">{product.name}</p><p className="mt-1 text-xs text-muted-foreground">{product.status === "active" ? `${activeVariantCount(product)} available` : product.status === "inactive" ? "Out of stock" : "Draft"}</p></div>
             </div>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-1"><CategoryBadge type={product.type} /><ProductStatusBadge status={product.status} /></div>
           </Link>)}

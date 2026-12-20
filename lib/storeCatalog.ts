@@ -17,6 +17,7 @@ export type StoreProduct = {
   slug: string;
   name: string;
   type: StoreProductType;
+  status?: "active" | "inactive";
   grade: string;
   image: string;
   gallery: string[];
@@ -294,6 +295,7 @@ export function productFormats(product: StoreProduct): StoreFormat[] {
 }
 
 export function isProductVariantAvailable(product: StoreProduct, format: string, colorId?: string) {
+  if (product.status === "inactive") return false;
   const value = normalizeFormat(format);
   if (!productFormats(product).some((entry) => entry.value === value && entry.enabled)) return false;
   if (!product.colors?.length) return !colorId;

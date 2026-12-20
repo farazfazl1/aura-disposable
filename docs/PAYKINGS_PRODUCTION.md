@@ -32,6 +32,8 @@ For the catalog and admin update to an already operating store, preserve the cur
 
 Keep `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` paired with the Aura project if setting them explicitly. The existing admin account continues to use its Supabase Auth credentials.
 
+For the catalog visibility update, apply `20261220120000_aura_catalog_visibility.sql` once before publishing the new storefront. It permits public reads of active and inactive products and their referenced media. Inactive products have no purchasable variants. Hidden products use the existing archived status and can be restored as drafts. The deployed checkout function already reads active products only, so this migration does not require changing the payment function or its settings.
+
 New catalog images are limited to 4 MB per file in the form, API and storage bucket to fit the [Netlify Functions binary request limit](https://docs.netlify.com/build/functions/configuration/).
 
 ## Order handling

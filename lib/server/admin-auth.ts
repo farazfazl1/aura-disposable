@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { isLocalPreview, sameOrigin } from "@/lib/server/local-preview"
 import { supabaseSession } from "@/lib/server/supabase"
+import type { AdminInitialQuery } from "@/lib/admin-session-query"
 
 export class AdminError extends Error {
   constructor(message: string, public readonly status = 400) {
@@ -9,6 +10,7 @@ export class AdminError extends Error {
 }
 
 export type AdminIdentity = { id: string; email: string; local: boolean }
+export type AdminSession = AdminIdentity & { initialQuery?: AdminInitialQuery }
 export type AdminAccess = { identity: AdminIdentity; database: SupabaseClient | null }
 
 export async function requireAdmin(request: Request, mutation = false): Promise<AdminAccess> {
@@ -18,6 +20,9 @@ export async function requireAdmin(request: Request, mutation = false): Promise<
   }
   const database = supabaseSession()
   const { data: { user }, error } = await database.auth.getUser()
+  if (error && (error.name === "AuthRetryableFetchError" || (error.status ?? 0) >= 500)) {
+    throw new AdminError("Unable to verify your session right now. Please try again.", 503)
+  }
   if (error || !user) throw new AdminError("Sign in to continue.", 401)
   if (user.app_metadata.role !== "admin") throw new AdminError("Administrator access is required.", 403)
   return { identity: { id: user.id, email: user.email ?? "Administrator", local: false }, database }

@@ -9,6 +9,7 @@ interface ProductGalleryProps {
   productName: string
   accentColor: string
   softColor: string
+  unavailable?: boolean
 }
 
 export default function ProductGallery({
@@ -16,6 +17,7 @@ export default function ProductGallery({
   productName,
   accentColor,
   softColor,
+  unavailable = false,
 }: ProductGalleryProps) {
   const [selectedIndex, setSelectedIndex] = useState(0)
   const productColor = useProductColor()
@@ -42,6 +44,10 @@ export default function ProductGallery({
           sizes="(min-width: 1024px) 640px, 90vw"
           className="aura-product-image object-contain"
         />
+        {unavailable && <span className="absolute bottom-5 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap overflow-hidden rounded-full bg-[#26332c] px-5 py-2.5 text-xs font-bold uppercase tracking-[0.12em] text-white shadow-lg ring-1 ring-white/40">
+          <span aria-hidden="true" className="aura-unavailable-hatch" />
+          <span className="relative">Out of stock</span>
+        </span>}
       </div>
 
       {images.length > 1 ? (

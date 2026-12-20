@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto"
-import sharp from "sharp"
 import { MAX_IMAGE_BYTES, MAX_IMAGE_MB, seedProducts, type MediaAsset, type MediaKind, type ProductData } from "@/lib/catalog-model"
 import { type AdminAccess, AdminError } from "@/lib/server/admin-auth"
 import { localMedia, putLocalMedia } from "@/lib/server/local-data"
@@ -75,6 +74,7 @@ export async function prepareImage(file: File, kind: MediaKind) {
   let width: number
   let height: number
   try {
+    const { default: sharp } = await import("sharp")
     const image = sharp(bytes, { limitInputPixels: 25_000_000, failOn: "error" })
     const metadata = await image.metadata()
     if (metadata.format !== "jpeg" && metadata.format !== "png" && metadata.format !== "webp") {
