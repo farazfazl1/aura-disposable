@@ -36,6 +36,8 @@ For the catalog visibility update, apply `20261220120000_aura_catalog_visibility
 
 New catalog images are limited to 4 MB per file in the form, API and storage bucket to fit the [Netlify Functions binary request limit](https://docs.netlify.com/build/functions/configuration/).
 
+Run `node scripts/generate-admin-thumbnails.mjs` after replacing the built-in product images. The generated WebP files serve small admin previews. The storefront and full-size media previews continue to use the original images.
+
 ## Order handling
 
 A sale starts an order in the payment ledger. A signed PayKings event for an actual sale creates the fulfillment order. Repeated events confirm the same order. The admin panel shows its order and payment references. Set `PAYKINGS_LIVE_ENABLED=0` to pause new payments while allowing status checks and webhook confirmation for existing orders.

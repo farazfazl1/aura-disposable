@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
+import { adminThumbnail } from "@/lib/admin-thumbnails"
 import type { ProductCategory, ProductStatus } from "@/lib/catalog-model"
 import { type DeliveryStatus, type PurchaseRequest, isPaymentTestOrder } from "@/lib/admin-orders"
 
@@ -101,7 +102,7 @@ export function EmptyState({ title, description, action }: { title: string; desc
 
 export function AssetThumbnail({ src, alt, className }: { src?: string; alt: string; className?: string }) {
   return <div className={cn("relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-muted", className)}>
-    {src ? <img src={src} alt={alt} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+    {src ? <img src={adminThumbnail(src)} alt={alt} loading="lazy" decoding="async" fetchPriority="low" className="h-full w-full object-cover" />
       : <ImageIcon className="size-5 text-muted-foreground" aria-label="No image" />}
   </div>
 }

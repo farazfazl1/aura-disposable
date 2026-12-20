@@ -10,17 +10,18 @@ import { adminRequest, useAdminQuery } from "@/components/admin/admin-api"
 import { EmptyState, ErrorState, LoadingState } from "@/components/admin/admin-ui"
 import { MAX_IMAGE_BYTES, MAX_IMAGE_MB, type MediaAsset, type MediaKind } from "@/lib/catalog-model"
 import { cn } from "@/lib/utils"
+import { adminThumbnail } from "@/lib/admin-thumbnails"
 
 export const HERO_IMAGE_GUIDE = "Upload a PNG or WebP with a transparent background. Keep the entire product in frame, from top to bottom."
 export const LISTING_IMAGE_GUIDE = "Choose a square product cover for the storefront listing. JPEG, PNG or WebP."
 
-export function ImagePreview({ source, name, kind, gradient, className }: {
-  source?: string; name: string; kind: MediaKind; gradient?: string; className?: string
+export function ImagePreview({ source, name, kind, gradient, className, fullSize = false }: {
+  source?: string; name: string; kind: MediaKind; gradient?: string; className?: string; fullSize?: boolean
 }) {
   return <div className={cn("flex items-center justify-center overflow-hidden rounded-lg border",
     kind === "hero" ? "aura-admin-checkerboard" : "bg-[#f0f3ed]", className)}
     style={gradient ? { background: gradient } : undefined}>
-    {source ? <img src={source} alt={name} loading="lazy" decoding="async" className={cn("h-full w-full", kind === "hero" ? "object-contain p-2" : "object-cover")} />
+    {source ? <img src={fullSize ? source : adminThumbnail(source)} alt={name} loading={fullSize ? "eager" : "lazy"} decoding="async" fetchPriority={fullSize ? "auto" : "low"} className={cn("h-full w-full", kind === "hero" ? "object-contain p-2" : "object-cover")} />
       : <ImagePlus className="size-7 text-[#8b9b90]" aria-hidden="true" />}
   </div>
 }

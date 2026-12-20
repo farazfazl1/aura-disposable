@@ -63,7 +63,7 @@ function PreviewDialog({ product, slug, open, onOpenChange }: { product: Product
       </div>
       <div className={cn("mx-auto grid w-full gap-4", mobile ? "max-w-[360px]" : "sm:grid-cols-[200px_minmax(0,1fr)]")}>
         <div className="space-y-2"><h3 className="text-xs font-semibold text-muted-foreground">Listing cover</h3><div className="overflow-hidden rounded-lg border"><div className="relative">
-          <ImagePreview kind="listing" source={product.listingImage} name={name} className="aspect-square rounded-none border-none" />
+          <ImagePreview kind="listing" source={product.listingImage} name={name} fullSize className="aspect-square rounded-none border-none" />
           {unavailable && <div aria-hidden="true" className="aura-unavailable-hatch" />}
           {(unavailable || discount > 0) && <span className={cn("absolute left-2 top-2 rounded-full px-2 py-1 text-[10px] font-bold text-white", unavailable ? "bg-[#26332c]" : "bg-[#6f42c1]")}>{unavailable ? "Out of stock" : `${discount}% off`}</span>}
         </div><div className="space-y-1 p-3"><p className="break-words font-bold uppercase">{name}</p><p className="text-xs text-muted-foreground">{categoryName(product.type)}</p><p className="font-semibold">{currency.format(product.priceCents / 100)}</p></div></div></div>
