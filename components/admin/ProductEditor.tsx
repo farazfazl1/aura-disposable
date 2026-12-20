@@ -151,7 +151,7 @@ function Editor({ initial }: { initial?: ProductRecord }) {
     slug: record?.slug ?? "", quantity: 1, priceCents: previewProduct.priceCents, discountPercent: currentDiscount,
   }]).pricing.total
   return <div className="space-y-6">
-    <Link href="/admin-aura/products" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-[#17362d]"><ArrowLeft className="size-4" />Back to products</Link>
+    <Link href="/admin-aura/products" prefetch={false} className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-[#17362d]"><ArrowLeft className="size-4" />Back to products</Link>
     <div className="lg:sticky lg:top-16 z-10 bg-[#f7f8f4]/95 py-2 backdrop-blur"><PageHeading title={record ? record.name : "New product"} description={record ? `/store/${record.slug}` : "Add a product to your catalog."}
       actions={<><Button variant="outline" onClick={() => setPreview(true)}><Eye />Preview</Button>
         {record && isStorefrontStatus(record.status) && <Button variant="outline" size="icon" asChild><Link aria-label="View product on storefront" href={`/store/${record.slug}`} target="_blank" prefetch={false}><ArrowUpRight /></Link></Button>}

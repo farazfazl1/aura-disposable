@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { ArrowUpRight, Boxes, ChevronRight, Images, LayoutGrid, LogOut, ShoppingBag, UserRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -32,9 +32,15 @@ function AdminNavigation({ identity, onLogout }: { identity: AdminIdentity; onLo
   const { setOpenMobile } = useSidebar()
   const selected = activeNavigation(pathname)
   const prefetch = useAdminPrefetch()
+  const router = useRouter()
+  const prepareNavigation = (path: string) => {
+    if (path === selected.path) return
+    router.prefetch(path)
+    prefetch(initialAdminQuery(path, ""))
+  }
   return <Sidebar collapsible="icon" className="border-sidebar-border">
     <SidebarHeader className="gap-0 px-3 pt-7 pb-5 group-data-[collapsible=icon]:px-2">
-      <Link href="/admin-aura" className="flex items-center gap-2.5 px-2 group-data-[collapsible=icon]:px-0" onClick={() => setOpenMobile(false)}>
+      <Link href="/admin-aura" prefetch={false} className="flex items-center gap-2.5 px-2 group-data-[collapsible=icon]:px-0" onClick={() => setOpenMobile(false)}>
         <div className="grid size-8 shrink-0 place-items-center rounded-lg border border-[#74978a]/60 bg-[#23483a] text-xl font-black text-[#d5eba9]">A</div>
         <div className="overflow-hidden group-data-[collapsible=icon]:hidden">
           <div className="text-[23px] font-black leading-none tracking-[-0.035em]" style={{ fontFamily: '"Archivo Black", Inter, sans-serif' }}>AURA</div>
@@ -51,9 +57,9 @@ function AdminNavigation({ identity, onLogout }: { identity: AdminIdentity; onLo
                 asChild isActive={selected.path === item.path} tooltip={item.title}
                 className="h-11 gap-3 rounded-lg px-3 text-[13px] text-[#ddebe2] data-[active=true]:bg-[#d5eba9] data-[active=true]:font-semibold data-[active=true]:text-[#17362d] hover:bg-[#27483c] hover:text-white group-data-[collapsible=icon]:!size-8"
               >
-                <Link href={item.path} prefetch={true}
-                  onPointerEnter={() => { if (item.path !== selected.path) prefetch(initialAdminQuery(item.path, "")) }}
-                  onFocus={() => { if (item.path !== selected.path) prefetch(initialAdminQuery(item.path, "")) }}
+                <Link href={item.path} prefetch={false}
+                  onPointerEnter={() => prepareNavigation(item.path)}
+                  onFocus={() => prepareNavigation(item.path)}
                   onClick={() => setOpenMobile(false)}><item.icon className="size-[18px]" /><span>{item.title}</span></Link>
               </SidebarMenuButton>
             </SidebarMenuItem>)}
@@ -147,9 +153,9 @@ export default function AdminShell({ children }: { children: ReactNode }) {
           <div className="flex min-w-0 items-center gap-2 text-sm">
             <SidebarTrigger aria-label="Toggle navigation" />
             <span className="h-5 w-px bg-border" />
-            <Link href="/admin-aura" className="hidden text-muted-foreground sm:inline">Admin</Link>
+            <Link href="/admin-aura" prefetch={false} className="hidden text-muted-foreground sm:inline">Admin</Link>
             <ChevronRight className="hidden size-4 text-muted-foreground sm:block" />
-            <Link href={current.path} className="truncate font-medium">{current.title}</Link>
+            <Link href={current.path} prefetch={false} className="truncate font-medium">{current.title}</Link>
           </div>
           {identity.local && <span className="inline-flex items-center gap-1.5 rounded-full border border-[#d5decf] bg-[#edf3e6] px-2.5 py-1 text-[11px] font-medium text-[#426139]"><span className="size-1.5 rounded-full bg-[#668746]" />Local preview</span>}
         </header>

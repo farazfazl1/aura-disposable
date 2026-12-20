@@ -30,14 +30,14 @@ export default function Overview() {
   return <div className="space-y-7">
     <PageHeading title="Store overview" description="Manage your products and keep orders moving."
       actions={<>
-        <Button asChild variant="outline" size="lg"><Link href="/admin-aura/orders"><ShoppingBag />Manage orders</Link></Button>
-        <Button asChild size="lg"><Link href="/admin-aura/products/new"><Plus />Add product</Link></Button>
+        <Button asChild variant="outline" size="lg"><Link href="/admin-aura/orders" prefetch={false}><ShoppingBag />Manage orders</Link></Button>
+        <Button asChild size="lg"><Link href="/admin-aura/products/new" prefetch={false}><Plus />Add product</Link></Button>
       </>} />
     {error && <ErrorState error={error} retry={reload} />}
     {!data && <LoadingState />}
     {data && <>
       <div className="grid gap-3 sm:grid-cols-3">
-        {metrics.map((metric) => <Link key={metric.label} href={metric.link}>
+        {metrics.map((metric) => <Link key={metric.label} href={metric.link} prefetch={false}>
           <Card className={`group flex min-h-[148px] flex-col justify-between rounded-xl p-5 shadow-none transition-colors hover:border-[#94ab9e] ${metric.emphasis ? "border-[#cfd8bf] bg-[#edf3e6]" : "bg-white"}`}>
             <div className="flex items-center justify-between gap-2 text-sm font-medium text-muted-foreground">
               {metric.label}<metric.icon className="size-[19px] text-[#42644f]" />
@@ -50,14 +50,14 @@ export default function Overview() {
         </Link>)}
       </div>
       {(data.drafts > 0 || data.inactive > 0 || data.outOfStock > 0) && <div className="flex flex-wrap gap-3">
-        {data.drafts > 0 && <Button asChild variant="outline"><Link href="/admin-aura/products?status=draft"><FileText />{data.drafts} draft{data.drafts === 1 ? "" : "s"}</Link></Button>}
-        {data.inactive > 0 && <Button asChild variant="outline"><Link href="/admin-aura/products?status=inactive"><ArrowDownRight />{data.inactive} inactive</Link></Button>}
-        {data.outOfStock > 0 && <Button asChild variant="outline"><Link href="/admin-aura/products?status=active"><ArrowDownRight />{data.outOfStock} out of stock</Link></Button>}
+        {data.drafts > 0 && <Button asChild variant="outline"><Link href="/admin-aura/products?status=draft" prefetch={false}><FileText />{data.drafts} draft{data.drafts === 1 ? "" : "s"}</Link></Button>}
+        {data.inactive > 0 && <Button asChild variant="outline"><Link href="/admin-aura/products?status=inactive" prefetch={false}><ArrowDownRight />{data.inactive} inactive</Link></Button>}
+        {data.outOfStock > 0 && <Button asChild variant="outline"><Link href="/admin-aura/products?status=active" prefetch={false}><ArrowDownRight />{data.outOfStock} out of stock</Link></Button>}
       </div>}
       <Card className="rounded-xl shadow-none">
         <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b px-5 py-5">
           <div><h2 className="text-[17px] font-semibold tracking-tight">Recent orders</h2><p className="mt-1 text-xs text-muted-foreground">Latest purchase requests and delivery status.</p></div>
-          <Button variant="outline" size="sm" asChild><Link href="/admin-aura/orders">All orders<ArrowRight /></Link></Button>
+          <Button variant="outline" size="sm" asChild><Link href="/admin-aura/orders" prefetch={false}>All orders<ArrowRight /></Link></Button>
         </CardHeader>
         {data.recent.length === 0 ? <div className="p-5"><EmptyState title="No orders yet" description="New purchase requests will appear here." /></div> : <Table>
           <TableHeader><TableRow className="bg-[#f3f5f0] hover:bg-[#f3f5f0]">
@@ -65,7 +65,7 @@ export default function Overview() {
           </TableRow></TableHeader>
           <TableBody>{data.recent.map((order) => {
             return <TableRow key={order.id}>
-              <TableCell className="max-w-[200px] pl-5"><Link href="/admin-aura/orders" className="font-semibold hover:underline">{order.name}</Link>
+              <TableCell className="max-w-[200px] pl-5"><Link href="/admin-aura/orders" prefetch={false} className="font-semibold hover:underline">{order.name}</Link>
                 <p className="mt-1 truncate text-xs text-muted-foreground">{order.product_name}</p></TableCell>
               <TableCell><PaymentBadge order={order} /></TableCell><TableCell><DeliveryBadge order={order} /></TableCell>
               <TableCell className="hidden whitespace-nowrap text-xs text-muted-foreground sm:table-cell">{shortDate(order.created_at)}</TableCell>
@@ -77,10 +77,10 @@ export default function Overview() {
       <Card className="rounded-xl shadow-none">
         <CardHeader className="flex flex-row items-center justify-between space-y-0 px-5 py-5">
           <div><h2 className="text-[17px] font-semibold tracking-tight">Catalog at a glance</h2><p className="mt-1 text-xs text-muted-foreground">Recently updated products.</p></div>
-          <Button asChild variant="outline" size="sm"><Link href="/admin-aura/products">All products<ArrowRight /></Link></Button>
+          <Button asChild variant="outline" size="sm"><Link href="/admin-aura/products" prefetch={false}>All products<ArrowRight /></Link></Button>
         </CardHeader>
         <CardContent className="grid gap-3 px-5 pb-5 pt-0 sm:grid-cols-2 lg:grid-cols-4">
-          {data.recentProducts.map((product) => <Link key={product.id} href={`/admin-aura/products/${product.id}`} className="group rounded-xl border bg-white p-3 hover:border-[#94ab9e]">
+          {data.recentProducts.map((product) => <Link key={product.id} href={`/admin-aura/products/${product.id}`} prefetch={false} className="group rounded-xl border bg-white p-3 hover:border-[#94ab9e]">
             <div className="flex items-center gap-3"><AssetThumbnail className="size-[54px]" src={product.listingImage} alt={product.name} />
               <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold group-hover:underline">{product.name}</p><p className="mt-1 text-xs text-muted-foreground">{product.status === "active" ? `${activeVariantCount(product)} available` : product.status === "inactive" ? "Out of stock" : "Draft"}</p></div>
             </div>
