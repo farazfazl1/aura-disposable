@@ -13,12 +13,14 @@ const ProductColorContext = createContext<ProductColorContextValue | null>(null)
 
 export default function ProductColorProvider({
   colors,
+  initialColorId,
   children,
 }: {
   colors: StoreProductColor[]
+  initialColorId?: string
   children: ReactNode
 }) {
-  const [selectedColorId, setSelectedColorId] = useState(colors[0]?.id ?? "")
+  const [selectedColorId, setSelectedColorId] = useState(initialColorId ?? colors[0]?.id ?? "")
 
   const value = useMemo<ProductColorContextValue>(() => {
     const selectedColor = colors.find((color) => color.id === selectedColorId) ?? colors[0] ?? null

@@ -5,6 +5,8 @@ import { readPayKingsCheckout, startPayKingsCheckout } from "@/lib/paykings-hand
 import { payKingsLiveOrders } from "@/lib/paykings-live"
 import { handlePayKingsPaymentTest } from "@/lib/paykings-payment-test"
 import { receivePayKingsWebhook } from "@/lib/paykings-webhook"
+import { readSupabaseProducts } from "@/lib/catalog-db"
+import { submitManualOrder } from "@/lib/manual-checkout"
 
 declare const Deno: {
   env: { get(name: string): string | undefined }
@@ -24,6 +26,21 @@ function projectDatabase() {
 
 async function handleRequest(request: Request) {
   const url = new URL(request.url)
+  if (url.pathname.endsWith("/aura-paykings/manual-order")) {
+    if (request.method !== "POST") return new Response(null, { status: 405 })
+    const database = projectDatabase()
+    if (!database || getPayKingsLiveCheckout(env, true).mode !== "manual") {
+      return Response.json({ error: "Manual checkout is currently unavailable." }, { status: 503 })
+    }
+    return submitManualOrder(request, {
+      origin: auraOrigin,
+      readProducts: () => readSupabaseProducts(database),
+      insert: async (order) => {
+        const { error } = await database.from("purchase_requests").insert(order)
+        if (error) throw new Error("Unable to create the order.")
+      },
+    })
+  }
   if (url.pathname.endsWith("/aura-paykings/payment-test")) {
     const database = projectDatabase()
     return handlePayKingsPaymentTest(request, {
@@ -51,6 +68,10 @@ async function handleRequest(request: Request) {
         orders,
         origin: auraOrigin,
         apiKey: env("PAYKINGS_LIVE_API_KEY"),
+        readProducts: () => {
+          if (!database) throw new Error("Catalog is unavailable.")
+          return readSupabaseProducts(database)
+        },
       })
     }
     return new Response(null, { status: 405, headers: { Allow: "GET, POST" } })

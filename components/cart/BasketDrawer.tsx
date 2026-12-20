@@ -5,13 +5,11 @@ import Image from "next/image"
 import Link from "next/link"
 import { CreditCard, Minus, Plus, ShoppingBag, Trash2 } from "lucide-react"
 import { useCart } from "@/components/cart/CartProvider"
-import CheckoutForm from "@/components/cart/CheckoutForm"
+import CheckoutForm, { readPaymentAttempt } from "@/components/cart/CheckoutForm"
 import type { PayKingsCheckout } from "@/lib/paykings-checkout"
 import {
-  basketItemUnitPrice,
   MAX_ORDER_QUANTITY,
   MINIMUM_ORDER_TOTAL,
-  PERMANENT_DISCOUNT_PERCENT,
   nextTierForQuantity,
 } from "@/lib/pricing"
 import { isPaymentSample } from "@/lib/storeCatalog"
@@ -43,7 +41,8 @@ export default function BasketDrawer() {
     volumeDiscountPercent,
     permanentDiscount,
     total,
-    tierUnitPrice,
+    unavailableCount,
+    overQuantityLimit,
     isBasketOpen,
     setBasketOpen,
     updateQuantity,
@@ -52,8 +51,10 @@ export default function BasketDrawer() {
   } = useCart()
   const [view, setView] = useState<"basket" | "checkout">("basket")
   const [checkout, setCheckout] = useState<PayKingsCheckout | null>(null)
+  const [hasPaymentAttempt, setHasPaymentAttempt] = useState(false)
   const meetsMinimumOrder = amountToMinimum === 0
   const cardOnlyUnavailable = paymentTest && (checkout?.mode === "manual" || checkout?.mode === "unavailable")
+  const blocked = unavailableCount > 0 || overQuantityLimit
   const nextTier = regularQuantity > 0 ? nextTierForQuantity(regularQuantity) : null
 
   useEffect(() => {
@@ -70,6 +71,14 @@ export default function BasketDrawer() {
       })
     return () => controller.abort()
   }, [isBasketOpen])
+
+  useEffect(() => {
+    if (isBasketOpen && checkout && view === "basket") {
+      setHasPaymentAttempt(Boolean(readPaymentAttempt(checkout.mode === "test")))
+    } else {
+      setHasPaymentAttempt(false)
+    }
+  }, [isBasketOpen, checkout, view])
 
   const paymentHint = checkout?.mode === "test" ? "Checkout uses PayKings test mode."
     : checkout?.mode === "live" ? "Pay securely by card."
@@ -128,14 +137,18 @@ export default function BasketDrawer() {
                 <p className="mt-3 max-w-xs text-sm leading-6 text-[#657068]">
                   Choose a product and add the quantity you want to start your order.
                 </p>
-                <SheetClose asChild>
+                {hasPaymentAttempt ? (
+                  <button type="button" onClick={() => setView("checkout")} className="mt-7 rounded-full bg-[#17201b] px-6 py-3 text-sm font-bold text-white">
+                    Resume payment
+                  </button>
+                ) : <SheetClose asChild>
                   <Link
                     href="/store"
                     className="mt-7 rounded-full bg-[#17201b] px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-[#33423a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#17201b] focus-visible:ring-offset-2"
                   >
                     Explore products
                   </Link>
-                </SheetClose>
+                </SheetClose>}
               </div>
             ) : (
               <>
@@ -143,7 +156,7 @@ export default function BasketDrawer() {
                   <div className="space-y-3">
                     {items.map((item) => {
                       const sample = isPaymentSample(item.slug)
-                      const unitPrice = basketItemUnitPrice(item.slug, tierUnitPrice)
+                      const unitPrice = (item.pricing?.unitPriceCents ?? 0) / 100
                       return (
                       <article key={item.id} className="rounded-[1.25rem] border border-[#dfe5df] bg-[#fffefa] p-4 shadow-[0_10px_30px_rgba(23,32,27,0.04)]">
                         <div className="flex gap-4">
@@ -154,7 +167,7 @@ export default function BasketDrawer() {
                               </div>
                             ) : (
                               <Image
-                                src={item.image}
+                                src={item.image || "/placeholder.svg"}
                                 alt={`${item.name} Aura vape`}
                                 fill
                                 sizes="80px"
@@ -176,6 +189,7 @@ export default function BasketDrawer() {
                                   {item.format}
                                   {item.color ? ` · ${item.color}` : ""}
                                 </p>
+                                {!item.available && <p className="mt-1 text-xs font-semibold text-red-700">Unavailable. Remove this item to check out.</p>}
                               </div>
                               <button
                                 type="button"
@@ -204,7 +218,7 @@ export default function BasketDrawer() {
                                 <button
                                   type="button"
                                   onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                                  disabled={item.quantity >= MAX_ORDER_QUANTITY}
+                                  disabled={!item.available || totalItems >= MAX_ORDER_QUANTITY}
                                   className="flex h-9 w-9 items-center justify-center rounded-full text-[#46554c] transition-colors hover:bg-[#eef1ea] disabled:cursor-not-allowed disabled:opacity-35"
                                   aria-label={`Increase ${item.name} quantity`}
                                 >
@@ -212,10 +226,10 @@ export default function BasketDrawer() {
                                 </button>
                               </div>
                               <div className="text-right">
-                                <p className="font-bold text-[#17201b]">{currency.format(unitPrice * item.quantity)}</p>
-                                {!sample && volumeDiscountPercent > 0 && (
+                                <p className="font-bold text-[#17201b]">{item.pricing ? currency.format(item.pricing.totalCents / 100) : "—"}</p>
+                                {!sample && item.pricing && (
                                   <p className="mt-0.5 text-[11px] font-semibold text-[#087f5b]">
-                                    {currency.format(unitPrice)} each
+                                    {currency.format(unitPrice)} each{item.pricing.discountPercent > 0 ? ` · ${item.pricing.discountPercent}% off` : ""}
                                   </p>
                                 )}
                               </div>
@@ -233,20 +247,18 @@ export default function BasketDrawer() {
                     <div className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-[#b9ddce] bg-[#e1f5ec] px-4 py-3">
                       <div>
                         <p className="text-sm font-black uppercase tracking-[0.06em] text-[#087f5b]">
-                          {volumeDiscountPercent}% off bulk price
+                          {volumeDiscountPercent}% volume discount
                         </p>
                         <p className="mt-0.5 text-xs text-[#087f5b]/80">You&apos;re saving {currency.format(volumeSavings)}</p>
                       </div>
-                      <span className="text-xl font-black text-[#087f5b]">
-                        {currency.format(tierUnitPrice)} <span className="text-xs font-bold">each</span>
-                      </span>
+
                     </div>
                   )}
 
                   {nextTier && (
                     <p className="mb-3 text-xs text-[#657068]">
                       Add <span className="font-bold text-[#17201b]">{nextTier.minQty - regularQuantity} more</span> to unlock{" "}
-                      {currency.format(nextTier.unitPrice)} each
+                      a larger volume discount
                     </p>
                   )}
 
@@ -258,7 +270,7 @@ export default function BasketDrawer() {
                           <span className="font-semibold text-[#17201b]">{currency.format(volumeSubtotal)}</span>
                         </div>
                         <div className="flex items-center justify-between gap-4 text-[#087f5b]">
-                          <span>Permanent {PERMANENT_DISCOUNT_PERCENT}% discount</span>
+                          <span>Product discounts</span>
                           <span className="font-bold">−{currency.format(permanentDiscount)}</span>
                         </div>
                       </>
@@ -281,10 +293,10 @@ export default function BasketDrawer() {
                   <button
                     type="button"
                     onClick={() => setView("checkout")}
-                    disabled={!meetsMinimumOrder || !checkout || cardOnlyUnavailable}
+                    disabled={!checkout || (!hasPaymentAttempt && (blocked || !meetsMinimumOrder || cardOnlyUnavailable))}
                     className="mt-5 w-full rounded-full bg-[#17201b] px-6 py-3.5 text-sm font-bold text-white transition-colors hover:bg-[#33423a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#17201b] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-[#aeb7b0] disabled:text-white/80"
                   >
-                    {!checkout ? "Checking checkout…" : cardOnlyUnavailable ? "Card payment is temporarily unavailable" : meetsMinimumOrder
+                    {hasPaymentAttempt ? "Resume payment" : blocked ? unavailableCount ? "Review unavailable items" : "Order quantity exceeds limit" : !checkout ? "Checking checkout…" : cardOnlyUnavailable ? "Card payment is temporarily unavailable" : meetsMinimumOrder
                       ? `Checkout · ${currency.format(total)}`
                       : `Add ${currency.format(amountToMinimum)} more`}
                   </button>

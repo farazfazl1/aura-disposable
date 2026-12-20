@@ -7,6 +7,7 @@ try {
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  ...(process.env.AURA_NEXT_DIST_DIR ? { distDir: process.env.AURA_NEXT_DIST_DIR } : {}),
   eslint: {
     ignoreDuringBuilds: true,
   },
@@ -24,6 +25,21 @@ const nextConfig = {
 }
 
 mergeConfig(nextConfig, userConfig)
+
+if (process.env.AURA_NEXT_DIST_DIR) {
+  const configureWebpack = nextConfig.webpack
+  nextConfig.webpack = (config, options) => {
+    const result = configureWebpack ? configureWebpack(config, options) : config
+    // Keep preview data and local QA browser logs from retriggering HMR.
+    if (options.dev) {
+      result.watchOptions = {
+        ...result.watchOptions,
+        ignored: /(?:^|[\\/])(?:node_modules|\.git|\.next|\.cache|\.gstack)(?:[\\/]|$)/,
+      }
+    }
+    return result
+  }
+}
 
 // Expose only the modern publishable key to the client build.
 delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY

@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from "react"
 import { ChevronDown, Search, SlidersHorizontal, X } from "lucide-react"
 import StoreProductGrid from "@/components/StoreProductGrid"
-import { STORE_PRODUCTS, type VapeType } from "@/lib/storeCatalog"
+import { type VapeType } from "@/lib/storeCatalog"
+import { useCatalog } from "@/components/CatalogProvider"
 
 type FilterValue = "all" | VapeType
 
@@ -92,6 +93,7 @@ function typeFromUrl(): FilterValue {
 }
 
 export default function StoreCatalog() {
+  const { products, refreshCatalog } = useCatalog()
   const [activeType, setActiveType] = useState<FilterValue>("all")
   const [query, setQuery] = useState("")
   const [isFilterOpen, setIsFilterOpen] = useState(false)
@@ -124,7 +126,7 @@ export default function StoreCatalog() {
   const filteredProducts = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase()
 
-    return STORE_PRODUCTS.filter((product) => {
+    return products.filter((product) => {
       const matchesType = activeType === "all" || product.type === activeType
       if (!matchesType) return false
       if (!normalizedQuery) return true
@@ -134,7 +136,7 @@ export default function StoreCatalog() {
         .toLowerCase()
         .includes(normalizedQuery)
     })
-  }, [activeType, query])
+  }, [activeType, query, products])
 
   const hasFilters = activeType !== "all" || query.trim().length > 0
   const activeFilterLabel = FILTERS.find((filter) => filter.value === activeType)?.label ?? "All releases"
@@ -156,6 +158,13 @@ export default function StoreCatalog() {
   const resetFilters = () => {
     setQuery("")
     updateType("all")
+  }
+
+  if (products.length === 0) {
+    return <section className="grid min-h-[50vh] place-content-center gap-4 text-center">
+      <p role="alert">The catalog is temporarily unavailable.</p>
+      <button className="font-semibold underline" onClick={() => void refreshCatalog()}>Try again</button>
+    </section>
   }
 
   return (
@@ -267,7 +276,7 @@ export default function StoreCatalog() {
 
         <div className="mb-7 flex min-h-7 items-center justify-between gap-4">
           <p className="text-sm text-[#657068]" aria-live="polite">
-            Showing <span className="font-semibold text-[#17201b]">{filteredProducts.length}</span> of {STORE_PRODUCTS.length} releases
+            Showing <span className="font-semibold text-[#17201b]">{filteredProducts.length}</span> of {products.length} releases
           </p>
           {hasFilters ? (
             <button

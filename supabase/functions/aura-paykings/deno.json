@@ -2,6 +2,10 @@
   "imports": {
     "@/lib/aura-project": "../../../lib/aura-project.ts",
     "@/lib/checkout-address": "../../../lib/checkout-address.ts",
+    "@/lib/catalog-model": "../../../lib/catalog-model.ts",
+    "@/lib/catalog-db": "../../../lib/catalog-db.ts",
+    "@/lib/order-quote": "../../../lib/order-quote.ts",
+    "@/lib/manual-checkout": "../../../lib/manual-checkout.ts",
     "@/lib/paykings": "../../../lib/paykings.ts",
     "@/lib/paykings-checkout": "../../../lib/paykings-checkout.ts",
     "@/lib/paykings-handler": "../../../lib/paykings-handler.ts",

@@ -1,11 +1,9 @@
 import { createClient } from "@supabase/supabase-js"
-import { auraSupabaseUrl } from "@/lib/aura-project"
+import { auraSupabasePublicConfig } from "@/lib/aura-project"
 
 const configuredUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
 const configuredKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
 
-const auraPublishableKey = "sb_publishable_fNTbPc4FZ0VEc-SBveh-LA__7ZBJiyf"
+const { url, key } = auraSupabasePublicConfig(configuredUrl, configuredKey)
 
-export const supabase = configuredUrl && configuredKey
-  ? createClient(configuredUrl, configuredKey)
-  : createClient(auraSupabaseUrl, auraPublishableKey)
+export const supabase = createClient(url, key)

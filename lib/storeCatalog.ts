@@ -8,7 +8,10 @@ export type StoreProductColor = {
   name: string;
   image: string;
   swatch: string;
+  enabledFormats?: string[];
 };
+
+export type StoreFormat = { value: string; enabled: boolean };
 
 export type StoreProduct = {
   slug: string;
@@ -28,16 +31,18 @@ export type StoreProduct = {
   notes: string[];
   specs: { label: string; value: string }[];
   colors?: StoreProductColor[];
+  listingImage?: string;
+  heroImage?: string;
+  formats?: StoreFormat[];
+  priceCents?: number;
+  discountPercent?: number | null;
 };
 
 export const STORE_FORMATS = ["1ml", "2ml"] as const;
 
 export function isStoreFormatAvailable(slug: string, format: string): boolean {
-  const normalizedFormat = format.replace(/\s+/g, "").toLowerCase();
-  if (isPaymentSample(slug)) return normalizedFormat === "sample";
-
-  // OG is the only active 1ml flavor. Every other flavor currently ships as 2ml.
-  return slug.toLowerCase() === "og" ? normalizedFormat === "1ml" : normalizedFormat === "2ml";
+  const product = STORE_PRODUCTS.find((entry) => entry.slug === slug.toLowerCase());
+  return product ? isProductFormatAvailable(product, format) : false;
 }
 
 export const STORE_PRODUCTS: StoreProduct[] = [
@@ -273,7 +278,64 @@ export function getDefaultStoreProductColor(slug: string): StoreProductColor | u
 }
 
 export function isPaymentSample(slug: string): boolean {
-  return STORE_PRODUCTS.some((product) => product.slug === slug.toLowerCase() && product.type === "sample");
+  return slug.toLowerCase() === "sample";
+}
+
+export function normalizeFormat(format: string) {
+  return format.replace(/\s+/g, "").toLowerCase();
+}
+
+export function productFormats(product: StoreProduct): StoreFormat[] {
+  if (product.type === "sample") return [{ value: "sample", enabled: true }];
+  return product.formats ?? STORE_FORMATS.map((value) => ({
+    value,
+    enabled: product.slug === "og" ? value === "1ml" : value === "2ml",
+  }));
+}
+
+export function isProductVariantAvailable(product: StoreProduct, format: string, colorId?: string) {
+  const value = normalizeFormat(format);
+  if (!productFormats(product).some((entry) => entry.value === value && entry.enabled)) return false;
+  if (!product.colors?.length) return !colorId;
+  const color = product.colors.find((entry) => entry.id === colorId);
+  return Boolean(color && (!color.enabledFormats || color.enabledFormats.includes(value)));
+}
+
+export function isProductFormatAvailable(product: StoreProduct, format: string) {
+  if (!product.colors?.length) return isProductVariantAvailable(product, format);
+  return product.colors.some((color) => isProductVariantAvailable(product, format, color.id));
+}
+
+export function resolveVariant(product: StoreProduct, format: string, colorId?: string, colorName?: string) {
+  const value = normalizeFormat(format)
+  const color = colorId
+    ? product.colors?.find((option) => option.id === colorId)
+    : colorName ? product.colors?.find((option) => option.name.toLowerCase() === colorName.toLowerCase()) : undefined
+  if ((colorId || colorName) && !color) return null
+  if (!isProductVariantAvailable(product, value, color?.id)) return null
+  return { format: value, color }
+}
+
+export function firstAvailableVariant(product: StoreProduct) {
+  for (const { value } of productFormats(product)) {
+    if (!product.colors?.length && isProductVariantAvailable(product, value)) return { format: value, color: undefined };
+    const color = product.colors?.find((option) => isProductVariantAvailable(product, value, option.id));
+    if (color) return { format: value, color };
+  }
+  return null;
+}
+
+export function productListingImage(product: StoreProduct) {
+  return product.listingImage ?? `/images/listing/${product.slug}.webp`;
+}
+
+export function productHeroImage(product: StoreProduct) {
+  return product.heroImage ?? product.colors?.[0]?.image ??
+    `/images/cutouts/${product.slug === "blue-dream" ? "blue-dream-full" : product.slug}.png`;
+}
+
+export function productPriceCents(product: StoreProduct) {
+  return product.priceCents ?? Math.round(Number(product.price.replace(/[^0-9.]/g, "")) * 100);
 }
 
 export function getStoreProductColors(slug: string): StoreProductColor[] {
@@ -315,12 +377,14 @@ function sharedTags(left: string, right: string): string[] {
 export function getCheckoutRecommendations(
   cartSlugs: string[],
   limit = 2,
+  catalog: readonly StoreProduct[] = STORE_PRODUCTS,
 ): StoreProductRecommendation[] {
   const selectedSlugs = new Set(cartSlugs);
-  const selectedProducts = STORE_PRODUCTS.filter((product) => product.type !== "sample" && selectedSlugs.has(product.slug));
+  const selectedProducts = catalog.filter((product) => product.type !== "sample" && selectedSlugs.has(product.slug));
 
-  return STORE_PRODUCTS.filter(
-    (product): product is StoreProduct & { type: VapeType } => product.type !== "sample" && !selectedSlugs.has(product.slug),
+  return catalog.filter(
+    (product): product is StoreProduct & { type: VapeType } =>
+      product.type !== "sample" && !selectedSlugs.has(product.slug) && firstAvailableVariant(product) !== null,
   )
     .map((product, catalogIndex) => {
       let bestScore = 0;
@@ -356,7 +420,7 @@ export function storeProductsByType(type: VapeType): StoreProduct[] {
   return STORE_PRODUCTS.filter((p) => p.type === type);
 }
 
-function splitToTags(s: string): string[] {
+export function splitToTags(s: string): string[] {
   return s
     .split(/[•,]/)
     .map((x) => x.trim())
@@ -367,14 +431,6 @@ function terpenesFromSpecs(specs: StoreProduct["specs"]): string[] {
   const row = specs.find((x) => x.label.toLowerCase() === "terpenes");
   if (row) return splitToTags(row.value);
   return ["Curated terpene blend"];
-}
-
-function parseSizes(size: string): string[] {
-  const matches = size.match(/\d+\s*ml/gi);
-  if (matches?.length) {
-    return matches.map((m) => m.replace(/\s+/g, "").toLowerCase());
-  }
-  return [...STORE_FORMATS];
 }
 
 const SHOWCASE_COLORS: Record<
@@ -454,7 +510,7 @@ export function storeProductToShowcase(p: StoreProduct): ShowcaseProduct {
     color: palette.color,
     textColor: palette.textColor,
     hoverColor: palette.hoverColor,
-    sizes: parseSizes(p.size),
+    sizes: productFormats(p).filter((entry) => isProductFormatAvailable(p, entry.value)).map((entry) => entry.value),
   };
 }
 

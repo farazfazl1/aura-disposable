@@ -5,27 +5,12 @@ import { Minus, Plus, ShoppingBag } from "lucide-react"
 import { useCart } from "@/components/cart/CartProvider"
 import { useProductColor } from "@/components/ProductColorProvider"
 import {
-  basketItemUnitPrice,
-  calculateBasketPricing,
-  MAX_ORDER_QUANTITY,
-  MINIMUM_ORDER_TOTAL,
-  PERMANENT_DISCOUNT_PERCENT,
-  unitPriceForQuantity,
+  calculateBasketPricing, effectiveDiscount, MAX_ORDER_QUANTITY, MINIMUM_ORDER_TOTAL, quantityUnitPriceCents,
 } from "@/lib/pricing"
-import { isPaymentSample, isStoreFormatAvailable } from "@/lib/storeCatalog"
-
-type ProductPurchaseControlsProps = {
-  slug: string
-  name: string
-  image: string
-  price: string
-  formats: string[]
-}
-
-function numericPrice(price: string) {
-  const value = Number(price.replace(/[^0-9.]/g, ""))
-  return Number.isFinite(value) ? value : 0
-}
+import {
+  firstAvailableVariant, isProductFormatAvailable, isProductVariantAvailable, productFormats, productHeroImage,
+  productPriceCents, type StoreProduct,
+} from "@/lib/storeCatalog"
 
 const currency = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -33,43 +18,45 @@ const currency = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 2,
 })
 
-export default function ProductPurchaseControls({
-  slug,
-  name,
-  image,
-  price,
-  formats,
-}: ProductPurchaseControlsProps) {
+export default function ProductPurchaseControls({ product }: { product: StoreProduct }) {
   const { addItem } = useCart()
   const productColor = useProductColor()
   const [quantity, setQuantity] = useState(1)
-  const firstAvailableFormat = formats.find((format) => isStoreFormatAvailable(slug, format)) ?? ""
-  const [selectedFormat, setSelectedFormat] = useState(firstAvailableFormat)
-  const activeFormat = isStoreFormatAvailable(slug, selectedFormat) ? selectedFormat : firstAvailableFormat
-  const paymentSample = isPaymentSample(slug)
-  const unitPrice = numericPrice(price)
-  const { pricing: orderPricing } = calculateBasketPricing([{ slug, quantity }])
-  const tierPrice = basketItemUnitPrice(slug, orderPricing.unitPrice)
-  const bulkSavings = (unitPrice - tierPrice) * quantity
+  const [addError, setAddError] = useState("")
+  const { slug, name, price } = product
+  const formats = productFormats(product).map(({ value }) => value)
+  const firstVariant = firstAvailableVariant(product)
+  const [selectedFormat, setSelectedFormat] = useState(firstVariant?.format ?? "")
+  const activeFormat = isProductFormatAvailable(product, selectedFormat) ? selectedFormat : firstVariant?.format ?? ""
+  const selectedColor = productColor?.selectedColor
+  const canPurchase = Boolean(activeFormat && isProductVariantAvailable(product, activeFormat, selectedColor?.id))
+  const paymentSample = product.type === "sample"
+  const priceCents = productPriceCents(product)
+  const discount = effectiveDiscount(product.discountPercent)
+  const { pricing: orderPricing, lines } = calculateBasketPricing([{ slug, quantity, priceCents, discountPercent: product.discountPercent }])
+  const tierPrice = lines[0].unitPriceCents / 100
+  const bulkSavings = orderPricing.volumeSavings
 
   const decrease = () => setQuantity((current) => Math.max(1, current - 1))
   const increase = () => setQuantity((current) => Math.min(MAX_ORDER_QUANTITY, current + 1))
 
-  const addToBasket = () => {
-    if (!activeFormat) return
+  const selectFormat = (format: string) => {
+    setSelectedFormat(format)
+    if (product.colors?.length && !isProductVariantAvailable(product, format, selectedColor?.id)) {
+      const color = product.colors.find((option) => isProductVariantAvailable(product, format, option.id))
+      if (color) productColor?.selectColor(color.id)
+    }
+  }
 
-    addItem(
-      {
-        id: [slug, activeFormat.toLowerCase(), productColor?.selectedColor?.id].filter(Boolean).join(":"),
-        slug,
-        name,
-        image: productColor?.selectedColor?.image ?? image,
-        format: activeFormat,
-        color: productColor?.selectedColor?.name,
-        unitPrice,
-      },
-      quantity,
-    )
+  const addToBasket = () => {
+    if (!canPurchase) return
+    const added = addItem({
+      id: [slug, activeFormat, selectedColor?.id].filter(Boolean).join(":"),
+      slug, name, image: selectedColor?.image ?? productHeroImage(product),
+      format: activeFormat, color: selectedColor?.name, colorId: selectedColor?.id,
+      unitPrice: priceCents / 100,
+    }, quantity)
+    setAddError(added ? "" : "This combination has changed. Refresh the product page and select it again.")
   }
 
   return (
@@ -78,11 +65,11 @@ export default function ProductPurchaseControls({
         <p className="mb-5 text-sm font-semibold text-white">{price} per sample</p>
       ) : (
         <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <span className="rounded-full bg-white px-3 py-1 text-[10px] font-black uppercase tracking-[0.16em] text-[#17201b]">
-            {PERMANENT_DISCOUNT_PERCENT}% off order total
-          </span>
+          {discount > 0 && <span className="rounded-full bg-white px-3 py-1 text-[10px] font-black uppercase tracking-[0.16em] text-[#17201b]">
+            {discount}% off
+          </span>}
           <p className="text-sm font-semibold text-white">
-            {price} <span className="font-normal uppercase tracking-[0.08em] text-white/65">DISCOUNT APPLIED AT CHECKOUT</span>
+            {price} {discount > 0 && <span className="font-normal uppercase tracking-[0.08em] text-white/65">DISCOUNT APPLIED AT CHECKOUT</span>}
           </p>
         </div>
       )}
@@ -90,7 +77,7 @@ export default function ProductPurchaseControls({
         <legend className="text-[10px] font-bold uppercase tracking-[0.2em] text-white/65">{paymentSample ? "Format" : "Choose size"}</legend>
         <div className="mt-3 flex flex-wrap gap-2">
           {formats.map((format) => {
-            const isAvailable = isStoreFormatAvailable(slug, format)
+            const isAvailable = isProductFormatAvailable(product, format)
             const isSelected = isAvailable && activeFormat === format
 
             return (
@@ -100,7 +87,7 @@ export default function ProductPurchaseControls({
                 aria-pressed={isSelected}
                 aria-label={paymentSample ? format : isAvailable ? `${format} size` : `${format} size unavailable`}
                 disabled={!isAvailable}
-                onClick={() => setSelectedFormat(format)}
+                onClick={() => selectFormat(format)}
                 className={`min-w-[5.75rem] rounded-full border px-4 py-2.5 text-xs font-bold uppercase tracking-[0.08em] transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-transparent ${
                   !isAvailable
                     ? "cursor-not-allowed border-white/15 bg-white/[0.04] text-white/35 line-through"
@@ -123,15 +110,17 @@ export default function ProductPurchaseControls({
           <div className="mt-3 flex flex-wrap gap-2">
             {productColor.colors.map((color) => {
               const isSelected = productColor.selectedColor?.id === color.id
+              const available = isProductVariantAvailable(product, activeFormat, color.id)
 
               return (
                 <button
                   key={color.id}
                   type="button"
                   aria-pressed={isSelected}
-                  aria-label={`${color.name} color`}
+                  aria-label={`${color.name} color${available ? "" : " unavailable"}`}
+                  disabled={!available}
                   onClick={() => productColor.selectColor(color.id)}
-                  className={`inline-flex min-h-11 items-center gap-2.5 rounded-full border px-3.5 py-2 text-xs font-bold transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-transparent ${
+                  className={`inline-flex min-h-11 items-center gap-2.5 rounded-full border px-3.5 py-2 text-xs font-bold transition duration-200 disabled:opacity-40 disabled:cursor-not-allowed disabled:line-through focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-transparent ${
                     isSelected
                       ? "border-white bg-white text-[#17201b] shadow-[0_8px_24px_rgba(0,0,0,0.12)]"
                       : "border-white/35 bg-white/10 text-white hover:border-white/65 hover:bg-white/15"
@@ -178,35 +167,35 @@ export default function ProductPurchaseControls({
         <button
           type="button"
           onClick={addToBasket}
-          disabled={!activeFormat}
+          disabled={!canPurchase}
           className="group inline-flex min-h-12 w-full items-center justify-between gap-4 rounded-full bg-white px-5 py-3 text-sm font-bold text-[#17201b] shadow-[0_12px_32px_rgba(22,25,23,0.14)] transition duration-200 hover:-translate-y-0.5 hover:bg-[#f4f1ea] hover:shadow-[0_16px_36px_rgba(22,25,23,0.2)] active:translate-y-0 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-transparent disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 disabled:hover:bg-white"
         >
           <span className="inline-flex items-center gap-2">
             <ShoppingBag size={18} aria-hidden="true" />
-            {activeFormat ? "Add to basket" : "Currently unavailable"}
+            {canPurchase ? "Add to basket" : "Currently unavailable"}
           </span>
           <span className="rounded-full bg-[#17201b] px-3 py-1.5 text-xs text-white">
-            {currency.format(orderPricing.total)}
+            {canPurchase ? currency.format(orderPricing.total) : "—"}
           </span>
         </button>
       </div>
 
-      {!paymentSample && <>
+      {addError && <p role="alert" className="mt-3 text-xs font-semibold text-white">{addError}</p>}
+      {!paymentSample && canPurchase && <>
       <p className="mt-4 text-xs leading-5 text-white/70">
         <span className="font-bold text-white">
           {quantity.toLocaleString("en-US")} {quantity === 1 ? "vape" : "vapes"} at {currency.format(tierPrice)} each
         </span>{" "}
-        = {currency.format(orderPricing.volumeSubtotal)}, then {PERMANENT_DISCOUNT_PERCENT}% off total
-        (−{currency.format(orderPricing.permanentDiscount)}) ={" "}
+        = {currency.format(orderPricing.volumeSubtotal)}{discount > 0 && <> , then {discount}% off (−{currency.format(orderPricing.permanentDiscount)})</>} ={" "}
         <span className="font-bold text-white">{currency.format(orderPricing.total)}</span>.
         {quantity < 5 && (
           <>
-            {" "}Bulk pricing starts at 5+ ({currency.format(unitPriceForQuantity(5))} each) and reaches{" "}
-            {currency.format(unitPriceForQuantity(1000))} each at 1,000+.
+            {" "}Bulk pricing starts at 5+ ({currency.format(quantityUnitPriceCents(priceCents, 5) / 100)} each) and reaches{" "}
+            {currency.format(quantityUnitPriceCents(priceCents, 1000) / 100)} each at 1,000+.
           </>
         )}
         {quantity >= 5 && bulkSavings > 0 && (
-          <> Quantity pricing saves another {currency.format(bulkSavings)} before the permanent discount.</>
+          <> Quantity pricing saves another {currency.format(bulkSavings)} before product discounts.</>
         )}
       </p>
       <p className="mt-2 text-[11px] font-bold uppercase tracking-[0.1em] text-white/55">

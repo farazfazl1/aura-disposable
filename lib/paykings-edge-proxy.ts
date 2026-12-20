@@ -1,6 +1,6 @@
 import { auraSupabaseUrl } from "@/lib/aura-project"
 
-export async function forwardPayKingsRequest(request: Request, path: "checkout" | "webhook" | "payment-test") {
+export async function forwardPayKingsRequest(request: Request, path: "checkout" | "webhook" | "payment-test" | "manual-order") {
   const url = new URL(`/functions/v1/aura-paykings/${path}`, auraSupabaseUrl)
   const attemptId = new URL(request.url).searchParams.get("attemptId")
   if (path === "checkout" && request.method === "GET" && attemptId !== null) {

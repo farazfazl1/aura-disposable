@@ -20,6 +20,20 @@ The store and admin panel deploy to `auradisposable.com` from the GitHub `main` 
 
 The function uses the modern server key provided by Supabase in `SUPABASE_SECRET_KEYS`. Keep payment credentials in the Supabase project secrets.
 
+## Updating the existing store and admin
+
+For the catalog and admin update to an already operating store, preserve the current Aura Supabase project, PayKings secrets, webhook subscription and live checkout setting.
+
+1. Record the current order counts, fulfillment statuses and payment references. Confirm the new catalog migration is pending.
+2. Apply the additive catalog migration. It seeds the existing eight products and retains the legacy manual-order INSERT policy during rollout. Confirm the catalog is available and the existing orders and payment ledger are intact.
+3. Update the `aura-paykings` Edge Function while keeping its current secrets and webhook URL. Check checkout configuration and status lookups for existing payment attempts.
+4. Publish the compatible storefront and admin. Verify the existing administrator's access, historical orders, unchanged initial catalog pricing and checkout configuration before starting product edits.
+5. Verify the next authorized payment and its matching fulfillment record. A real charge requires authorization for the payment.
+
+Keep `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` paired with the Aura project if setting them explicitly. The existing admin account continues to use its Supabase Auth credentials.
+
+New catalog images are limited to 4 MB per file in the form, API and storage bucket to fit the [Netlify Functions binary request limit](https://docs.netlify.com/build/functions/configuration/).
+
 ## Order handling
 
 A sale starts an order in the payment ledger. A signed PayKings event for an actual sale creates the fulfillment order. Repeated events confirm the same order. The admin panel shows its order and payment references. Set `PAYKINGS_LIVE_ENABLED=0` to pause new payments while allowing status checks and webhook confirmation for existing orders.
