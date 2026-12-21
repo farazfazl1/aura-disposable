@@ -44,22 +44,23 @@ const ProductVerification = () => {
 
     try {
       const { data, error } = await supabase
-        .from("product_codes")
-        .select("product_name, is_verified, image_url")
-        .eq("code", codeToVerify.trim())
-        .single()
+        .rpc("verify_aura_product_code", { p_code: codeToVerify.trim() })
+        .maybeSingle<{ product_name: string; image_url: string | null }>()
 
-      if (error || !data) {
+      if (error) {
+        setStatus("error")
+        setErrorMessage("An error occurred while verifying. Please try again later.")
+        return
+      }
+
+      if (!data) {
         setStatus("error")
         setErrorMessage("This product code is not valid. Please check your code and try again.")
         return
       }
 
-      // If we want to mark it as verified (optional, currently just checking existence)
-      // await supabase.from("product_codes").update({ is_verified: true }).eq("code", codeToVerify)
-
       setProductName(data.product_name)
-      setProductImage(data.image_url)
+      setProductImage(data.image_url ?? "")
       setProductSlug(slugifyProductName(data.product_name))
       setStatus("success")
     } catch (err) {
@@ -101,6 +102,7 @@ const ProductVerification = () => {
             <div className="relative">
               <input
                 type="text"
+                aria-label="Product verification code"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 placeholder="AURA-XXXX-XXXX-XXXX"
@@ -108,6 +110,7 @@ const ProductVerification = () => {
               />
               <button
                 type="submit"
+                aria-label="Verify product code"
                 disabled={status === "loading" || !code}
                 className="absolute bottom-2 right-2 top-2 flex aspect-square items-center justify-center rounded-full bg-[#17201b] text-white transition-colors hover:bg-[#33423a] disabled:cursor-not-allowed disabled:opacity-50"
               >
