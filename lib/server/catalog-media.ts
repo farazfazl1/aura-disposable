@@ -75,9 +75,8 @@ export async function prepareImage(file: File, kind: MediaKind) {
   let height: number
   let sharp: typeof import("sharp").default
   try {
-    // The hosted Node runtime loads Sharp through its native CommonJS entry.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    sharp = require("sharp")
+    const module = await import("sharp")
+    sharp = module.default
   } catch (error) {
     console.error("Aura native image processing unavailable", error instanceof Error ? error.message : "Unable to load Sharp")
     const failure = new AdminError("Image processing is temporarily unavailable. Please try again.", 503)
