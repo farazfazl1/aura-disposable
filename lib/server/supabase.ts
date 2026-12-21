@@ -16,8 +16,8 @@ export function supabasePublic() {
   })
 }
 
-export function supabaseSession() {
-  const jar = cookies()
+export async function supabaseSession() {
+  const jar = await cookies()
   const { url, key } = publicConfig()
   return createServerClient(url, key, {
     cookieOptions: { name: "aura-admin-session", path: "/", sameSite: "lax", httpOnly: true, secure: process.env.NODE_ENV === "production" },

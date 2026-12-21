@@ -1,5 +1,6 @@
 import Products from "@/components/admin/Products"
 
-export default function Page({ searchParams }: { searchParams: { status?: string } }) {
-  return <Products key={searchParams.status ?? "all"} initialStatus={searchParams.status} />
+export default async function Page({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
+  const { status } = await searchParams
+  return <Products key={status ?? "all"} initialStatus={status} />
 }

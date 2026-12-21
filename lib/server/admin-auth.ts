@@ -18,7 +18,7 @@ export async function requireAdmin(request: Request, mutation = false): Promise<
   if (isLocalPreview(request.headers.get("host"))) {
     return { identity: { id: "local-admin", email: "Local administrator", local: true }, database: null }
   }
-  const database = supabaseSession()
+  const database = await supabaseSession()
   const { data: { user }, error } = await database.auth.getUser()
   if (error && (error.name === "AuthRetryableFetchError" || (error.status ?? 0) >= 500)) {
     throw new AdminError("Unable to verify your session right now. Please try again.", 503)
