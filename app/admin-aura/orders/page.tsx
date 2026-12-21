@@ -1,5 +1,6 @@
 import OrdersPage from "@/components/admin/Orders"
 
-export default function Page({ searchParams }: { searchParams: { status?: string } }) {
-  return <OrdersPage key={searchParams.status ?? "all"} initialStatus={searchParams.status} />
+export default async function Page({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
+  const { status } = await searchParams
+  return <OrdersPage key={status ?? "all"} initialStatus={status} />
 }

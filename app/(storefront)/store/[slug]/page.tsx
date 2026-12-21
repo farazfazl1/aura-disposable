@@ -29,8 +29,9 @@ function splitTags(value: string) {
     .filter(Boolean)
 }
 
-export default async function StoreProductPage({ params }: { params: { slug: string } }) {
-  const requestedSlug = params.slug.toLowerCase()
+export default async function StoreProductPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params
+  const requestedSlug = slug.toLowerCase()
   const catalog = await readPublicCatalog()
   const product = catalog.find((item) => item.slug.toLowerCase() === requestedSlug)
 

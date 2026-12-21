@@ -73,8 +73,15 @@ export async function prepareImage(file: File, kind: MediaKind) {
   let format: "jpeg" | "png" | "webp"
   let width: number
   let height: number
+  let sharp: typeof import("sharp").default
   try {
-    const { default: sharp } = await import("sharp")
+    const imageModule = await import("sharp")
+    sharp = imageModule.default
+  } catch (error) {
+    console.error("Aura native image processing unavailable", error instanceof Error ? error.message : "Unable to load Sharp")
+    throw new AdminError("Image processing is temporarily unavailable. Please try again.", 503)
+  }
+  try {
     const image = sharp(bytes, { limitInputPixels: 25_000_000, failOn: "error" })
     const metadata = await image.metadata()
     if (metadata.format !== "jpeg" && metadata.format !== "png" && metadata.format !== "webp") {

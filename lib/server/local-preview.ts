@@ -1,6 +1,4 @@
-import { headers } from "next/headers"
-
-export function isLocalPreview(host = headers().get("host")) {
+export function isLocalPreview(host: string | null) {
   return process.env.NODE_ENV === "development" &&
     process.env.AURA_ADMIN_LOCAL_PREVIEW === "1" &&
     /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(host ?? "")

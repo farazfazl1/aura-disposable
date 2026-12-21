@@ -60,7 +60,7 @@ export async function POST(request: Request) {
       .safeParse(await request.json())
     if (!parsed.success) throw new AdminError("Enter your email and password.")
     const start = performance.now()
-    const database = supabaseSession()
+    const database = await supabaseSession()
     const { data, error } = await database.auth.signInWithPassword(parsed.data)
     if (error || !data.user) throw new AdminError("Invalid email or password.", 401)
     if (data.user.app_metadata.role !== "admin") {
@@ -80,7 +80,8 @@ export async function DELETE(request: Request) {
   try {
     if (!sameOrigin(request)) throw new AdminError("Invalid sign-out request.", 403)
     if (!isLocalPreview(request.headers.get("host"))) {
-      const { error } = await supabaseSession().auth.signOut({ scope: "local" })
+      const database = await supabaseSession()
+      const { error } = await database.auth.signOut({ scope: "local" })
       if (error) throw new AdminError("Unable to sign out. Please try again.", 503)
     }
     return adminJson({ ok: true })

@@ -1,5 +1,6 @@
 import ProductEditor from "@/components/admin/ProductEditor"
 
-export default function Page({ params }: { params: { id: string } }) {
-  return <ProductEditor key={params.id} id={params.id} />
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  return <ProductEditor key={id} id={id} />
 }
