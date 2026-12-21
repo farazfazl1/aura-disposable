@@ -43,9 +43,9 @@ const ProductVerification = () => {
     setProductSlug(null)
 
     try {
-      const { data, error } = await supabase
+      const { data: matches, error } = await supabase
         .rpc("verify_aura_product_code", { p_code: codeToVerify.trim() })
-        .maybeSingle<{ product_name: string; image_url: string | null }>()
+        .returns<{ product_name: string; image_url: string | null }[]>()
 
       if (error) {
         setStatus("error")
@@ -53,6 +53,7 @@ const ProductVerification = () => {
         return
       }
 
+      const data = Array.isArray(matches) ? matches[0] : undefined
       if (!data) {
         setStatus("error")
         setErrorMessage("This product code is not valid. Please check your code and try again.")
