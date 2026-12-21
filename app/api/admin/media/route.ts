@@ -24,5 +24,10 @@ export async function POST(request: Request) {
     // FormData returns a File, a string, or null; the hosting runtime may not expose File globally.
     if (!kind.success || file === null || typeof file === "string") throw new AdminError("Choose an image and its intended use.")
     return adminJson(await uploadMedia(access, file, kind.data), 201)
-  } catch (error) { return adminFailure(error) }
+  } catch (error) {
+    if (new URL(request.url).hostname === "deploy-preview-17--auradisposable.netlify.app" && error instanceof AdminError && error.cause instanceof Error) {
+      return adminJson({ error: error.message, diagnostic: error.cause.message.slice(0, 1500), runtime: process.version, platform: `${process.platform}-${process.arch}` }, 503)
+    }
+    return adminFailure(error)
+  }
 }

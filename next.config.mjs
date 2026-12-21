@@ -10,6 +10,9 @@ try {
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   outputFileTracingRoot: fileURLToPath(new URL(".", import.meta.url)),
+  outputFileTracingIncludes: {
+    "/api/admin/media": ["./node_modules/sharp/**/*", "./node_modules/@img/sharp-*/**/*"],
+  },
   ...(process.env.AURA_NEXT_DIST_DIR ? { distDir: process.env.AURA_NEXT_DIST_DIR } : {}),
   eslint: {
     ignoreDuringBuilds: true,

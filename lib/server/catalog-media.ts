@@ -80,7 +80,9 @@ export async function prepareImage(file: File, kind: MediaKind) {
     sharp = require("sharp")
   } catch (error) {
     console.error("Aura native image processing unavailable", error instanceof Error ? error.message : "Unable to load Sharp")
-    throw new AdminError("Image processing is temporarily unavailable. Please try again.", 503)
+    const failure = new AdminError("Image processing is temporarily unavailable. Please try again.", 503)
+    failure.cause = error
+    throw failure
   }
   try {
     const image = sharp(bytes, { limitInputPixels: 25_000_000, failOn: "error" })
