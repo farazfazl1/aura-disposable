@@ -10,7 +10,7 @@ import { SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { useToast } from "@/hooks/use-toast"
 import { checkoutAddressSchema, deliveryAddressSchema, type CheckoutAddress } from "@/lib/checkout-address"
 import { calculateCheckoutTotal, noCheckoutCharges, type PayKingsCheckout, type PayKingsResult } from "@/lib/paykings-checkout"
-import { MINIMUM_ORDER_TOTAL } from "@/lib/pricing"
+import { additionalItemsMessage, minimumOrderMessage } from "@/lib/store-settings"
 import { useCatalog } from "@/components/CatalogProvider"
 
 type CheckoutFormProps = {
@@ -56,7 +56,8 @@ export default function CheckoutForm({ checkout, onBack, onComplete }: CheckoutF
   const {
     items,
     paymentTest,
-    amountToMinimum,
+    minimumOrderQuantity,
+    itemsToMinimum,
     baseSubtotal,
     volumeSubtotal,
     permanentDiscount,
@@ -89,7 +90,7 @@ export default function CheckoutForm({ checkout, onBack, onComplete }: CheckoutF
   const checkoutTotal = calculateCheckoutTotal(Math.round(total * 100), charges)
 
   const isEligible = deliveryArea === "orange-county"
-  const meetsMinimumOrder = amountToMinimum === 0
+  const meetsMinimumOrder = itemsToMinimum === 0
   const blocked = unavailableCount > 0 || overQuantityLimit
   const paymentUnavailable = checkout.mode === "unavailable" || (paymentTest && !online)
   const checkingPayment = Boolean(paymentAttempt && (!paymentAttempt.retry || !online || blocked || !meetsMinimumOrder || items.length === 0))
@@ -225,7 +226,7 @@ export default function CheckoutForm({ checkout, onBack, onComplete }: CheckoutF
       return
     }
     if (!meetsMinimumOrder) {
-      setError(`Minimum order is ${currency.format(MINIMUM_ORDER_TOTAL)} after discounts.`)
+      setError(minimumOrderQuantity === null ? "Checkout settings are temporarily unavailable." : minimumOrderMessage(minimumOrderQuantity))
       return
     }
     if (honeypot.trim()) {
@@ -420,7 +421,9 @@ export default function CheckoutForm({ checkout, onBack, onComplete }: CheckoutF
             {checkout.mode === "manual" && !paymentTest && <>Payment is not collected online — you&apos;ll pay the courier at the door. </>}
             {paymentUnavailable && "Online payment is temporarily unavailable. "}
             {paymentTest ? "Sample orders are for payment verification only." : (
-              <>We currently deliver within Orange County, CA. Minimum order is {currency.format(MINIMUM_ORDER_TOTAL)} after discounts.</>
+              <>We currently deliver within Orange County, CA. {minimumOrderQuantity === null
+                ? <>Checkout settings are temporarily unavailable. <button type="button" className="font-semibold underline" onClick={() => void refreshCatalog()}>Retry</button>.</>
+                : minimumOrderMessage(minimumOrderQuantity)}</>
             )}
           </p>
 
@@ -548,6 +551,8 @@ export default function CheckoutForm({ checkout, onBack, onComplete }: CheckoutF
               </>
             ) : checkingPayment ? (
               "Check payment status"
+            ) : !meetsMinimumOrder ? (
+              itemsToMinimum === null ? "Checkout settings unavailable" : additionalItemsMessage(itemsToMinimum)
             ) : online ? (
               <>{testMode ? "PayKings test payment" : "Pay with card"} · {currency.format(checkoutTotal.totalCents / 100)}</>
             ) : (

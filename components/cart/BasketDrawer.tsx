@@ -5,13 +5,14 @@ import Image from "next/image"
 import Link from "next/link"
 import { CreditCard, Minus, Plus, ShoppingBag, Trash2 } from "lucide-react"
 import { useCart } from "@/components/cart/CartProvider"
+import { useCatalog } from "@/components/CatalogProvider"
 import CheckoutForm, { readPaymentAttempt } from "@/components/cart/CheckoutForm"
 import type { PayKingsCheckout } from "@/lib/paykings-checkout"
 import {
   MAX_ORDER_QUANTITY,
-  MINIMUM_ORDER_TOTAL,
   nextTierForQuantity,
 } from "@/lib/pricing"
+import { additionalItemsMessage, minimumOrderMessage } from "@/lib/store-settings"
 import { isPaymentSample } from "@/lib/storeCatalog"
 import {
   Sheet,
@@ -34,7 +35,8 @@ export default function BasketDrawer() {
     totalItems,
     regularQuantity,
     paymentTest,
-    amountToMinimum,
+    minimumOrderQuantity,
+    itemsToMinimum,
     baseSubtotal,
     volumeSubtotal,
     volumeSavings,
@@ -49,10 +51,11 @@ export default function BasketDrawer() {
     removeItem,
     clearBasket,
   } = useCart()
+  const { refreshCatalog } = useCatalog()
   const [view, setView] = useState<"basket" | "checkout">("basket")
   const [checkout, setCheckout] = useState<PayKingsCheckout | null>(null)
   const [hasPaymentAttempt, setHasPaymentAttempt] = useState(false)
-  const meetsMinimumOrder = amountToMinimum === 0
+  const meetsMinimumOrder = itemsToMinimum === 0
   const cardOnlyUnavailable = paymentTest && (checkout?.mode === "manual" || checkout?.mode === "unavailable")
   const blocked = unavailableCount > 0 || overQuantityLimit
   const nextTier = regularQuantity > 0 ? nextTierForQuantity(regularQuantity) : null
@@ -298,10 +301,12 @@ export default function BasketDrawer() {
                   >
                     {hasPaymentAttempt ? "Resume payment" : blocked ? unavailableCount ? "Review unavailable items" : "Order quantity exceeds limit" : !checkout ? "Checking checkout…" : cardOnlyUnavailable ? "Card payment is temporarily unavailable" : meetsMinimumOrder
                       ? `Checkout · ${currency.format(total)}`
-                      : `Add ${currency.format(amountToMinimum)} more`}
+                      : itemsToMinimum === null ? "Checkout settings unavailable" : additionalItemsMessage(itemsToMinimum)}
                   </button>
                   <p className="mt-2 text-center text-[11px] leading-5 text-[#657068]">
-                    {!paymentTest && <>Minimum order is {currency.format(MINIMUM_ORDER_TOTAL)} after discounts.</>}
+                    {!paymentTest && (minimumOrderQuantity === null
+                      ? <>Checkout settings are temporarily unavailable. <button type="button" className="font-semibold underline" onClick={() => void refreshCatalog()}>Retry</button>.</>
+                      : minimumOrderMessage(minimumOrderQuantity))}
                     {!cardOnlyUnavailable && paymentHint && ` ${paymentHint}`}
                   </p>
                   <button

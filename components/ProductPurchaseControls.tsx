@@ -6,8 +6,9 @@ import { useCart } from "@/components/cart/CartProvider"
 import { useCatalog } from "@/components/CatalogProvider"
 import { useProductColor } from "@/components/ProductColorProvider"
 import {
-  calculateBasketPricing, effectiveDiscount, MAX_ORDER_QUANTITY, MINIMUM_ORDER_TOTAL, quantityUnitPriceCents,
+  calculateBasketPricing, effectiveDiscount, MAX_ORDER_QUANTITY, quantityUnitPriceCents,
 } from "@/lib/pricing"
+import { minimumOrderMessage } from "@/lib/store-settings"
 import {
   firstAvailableVariant, isProductFormatAvailable, isProductVariantAvailable, productFormats, productHeroImage,
   productPriceCents, type StoreProduct,
@@ -21,7 +22,7 @@ const currency = new Intl.NumberFormat("en-US", {
 
 export default function ProductPurchaseControls({ product }: { product: StoreProduct }) {
   const { addItem } = useCart()
-  const { products } = useCatalog()
+  const { products, settings } = useCatalog()
   const productColor = useProductColor()
   const [quantity, setQuantity] = useState(1)
   const [addError, setAddError] = useState("")
@@ -206,7 +207,7 @@ export default function ProductPurchaseControls({ product }: { product: StorePro
         )}
       </p>
       <p className="mt-2 text-[11px] font-bold uppercase tracking-[0.1em] text-white/55">
-        Minimum order {currency.format(MINIMUM_ORDER_TOTAL)} after discounts
+        {settings ? minimumOrderMessage(settings.minimumOrderQuantity) : "Order minimum is confirmed at checkout."}
       </p>
       </>}
     </div>

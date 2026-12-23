@@ -30,7 +30,8 @@ type CartContextValue = {
   totalItems: number
   regularQuantity: number
   paymentTest: boolean
-  amountToMinimum: number
+  minimumOrderQuantity: number | null
+  itemsToMinimum: number | null
   unavailableCount: number
   overQuantityLimit: boolean
   baseSubtotal: number
@@ -86,7 +87,7 @@ function resolveCartItem(item: CartItem, product?: StoreProduct): PricedItem {
 }
 
 export function CartProvider({ children }: { children: ReactNode }) {
-  const { products, refreshCatalog } = useCatalog()
+  const { products, settings, refreshCatalog } = useCatalog()
   const [storedItems, setStoredItems] = useState<CartItem[]>([])
   const [isBasketOpen, setBasketOpen] = useState(false)
   const [isHydrated, setIsHydrated] = useState(false)
@@ -116,7 +117,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
     const bySlug = new Map(products.map((product) => [product.slug, product]))
     const items = storedItems.map((item) => resolveCartItem(item, bySlug.get(item.slug)))
     const availableItems = items.filter((item) => item.available)
-    const { pricing, lines, regularQuantity, paymentTest, amountToMinimum } = calculateBasketPricing(availableItems)
+    const { pricing, lines, regularQuantity, paymentTest } = calculateBasketPricing(availableItems)
+    const minimumOrderQuantity = settings?.minimumOrderQuantity ?? null
+    const itemsToMinimum = paymentTest ? 0 : minimumOrderQuantity === null ? null : Math.max(0, minimumOrderQuantity - regularQuantity)
     const byId = new Map(availableItems.map((item, index) => [item.id, lines[index]]))
 
     const addItem = (item: AddCartItem, quantity: number) => {
@@ -140,7 +143,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     const totalItems = items.reduce((total, item) => total + item.quantity, 0)
     return {
       items: items.map((item) => ({ ...item, pricing: byId.get(item.id) })),
-      totalItems, regularQuantity, paymentTest, amountToMinimum,
+      totalItems, regularQuantity, paymentTest, minimumOrderQuantity, itemsToMinimum,
       unavailableCount: items.length - availableItems.length,
       overQuantityLimit: totalItems > MAX_ORDER_QUANTITY,
       baseSubtotal: pricing.baseSubtotal, volumeSubtotal: pricing.volumeSubtotal,
@@ -152,7 +155,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       removeItem: (id) => setStoredItems((current) => current.filter((item) => item.id !== id)),
       clearBasket: () => setStoredItems([]),
     }
-  }, [isBasketOpen, storedItems, products])
+  }, [isBasketOpen, storedItems, products, settings])
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>
 }

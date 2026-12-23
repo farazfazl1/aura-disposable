@@ -6,6 +6,7 @@ import { payKingsLiveOrders } from "@/lib/paykings-live"
 import { handlePayKingsPaymentTest } from "@/lib/paykings-payment-test"
 import { receivePayKingsWebhook } from "@/lib/paykings-webhook"
 import { readSupabaseProducts } from "@/lib/catalog-db"
+import { readSupabaseStoreSettings } from "@/lib/store-settings-db"
 import { submitManualOrder } from "@/lib/manual-checkout"
 
 declare const Deno: {
@@ -35,6 +36,7 @@ async function handleRequest(request: Request) {
     return submitManualOrder(request, {
       origin: auraOrigin,
       readProducts: () => readSupabaseProducts(database),
+      readSettings: () => readSupabaseStoreSettings(database),
       insert: async (order) => {
         const { error } = await database.from("purchase_requests").insert(order)
         if (error) throw new Error("Unable to create the order.")
@@ -71,6 +73,10 @@ async function handleRequest(request: Request) {
         readProducts: () => {
           if (!database) throw new Error("Catalog is unavailable.")
           return readSupabaseProducts(database)
+        },
+        readSettings: () => {
+          if (!database) throw new Error("Store settings are unavailable.")
+          return readSupabaseStoreSettings(database)
         },
       })
     }
