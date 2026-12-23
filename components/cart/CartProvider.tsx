@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
 import { useCatalog } from "@/components/CatalogProvider"
 import { calculateBasketPricing, MAX_ORDER_QUANTITY, volumeDiscountPercent } from "@/lib/pricing"
-import { productHeroImage, productPriceCents, resolveVariant, type StoreProduct } from "@/lib/storeCatalog"
+import { isPaymentSample, productHeroImage, productPriceCents, resolveVariant, type StoreProduct } from "@/lib/storeCatalog"
 
 export type CartItem = {
   id: string
@@ -95,7 +95,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     try {
       const parsed = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "[]")
       if (Array.isArray(parsed)) {
-        setStoredItems(parsed.filter(isCartItem).map((item) => ({
+        setStoredItems(parsed.filter(isCartItem).filter((item) => !isPaymentSample(item.slug)).map((item) => ({
           ...item, quantity: clampQuantity(item.quantity),
         })))
       }
