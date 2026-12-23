@@ -48,24 +48,6 @@ export function isStoreFormatAvailable(slug: string, format: string): boolean {
 
 export const STORE_PRODUCTS: StoreProduct[] = [
   {
-    slug: "sample",
-    name: "Sample",
-    type: "sample",
-    grade: "Payment test",
-    image: "",
-    gallery: [],
-    flavor: "Live card payment verification",
-    effects: "",
-    size: "Sample",
-    price: `$${PAYMENT_SAMPLE_UNIT_PRICE.toFixed(2)}`,
-    description: "Use this sample to verify a live payment through the Aura checkout. For payment testing only.",
-    overview: "",
-    experience: "",
-    finish: "",
-    notes: [],
-    specs: [],
-  },
-  {
     slug: "sweet-island",
     name: "Sweet Island",
     type: "sativa",

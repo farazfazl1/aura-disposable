@@ -168,11 +168,7 @@ export function toStoreProduct(record: ProductRecord): StoreProduct {
 }
 
 export function publishedProducts(records: ProductRecord[]) {
-  // The payment verification item intentionally remains outside the editable catalog.
-  return [
-    STORE_PRODUCTS[0],
-    ...records.filter((record) => isStorefrontStatus(record.status)).map(toStoreProduct),
-  ]
+  return records.filter((record) => isStorefrontStatus(record.status)).map(toStoreProduct)
 }
 
 export function seedProducts(): ProductRecord[] {

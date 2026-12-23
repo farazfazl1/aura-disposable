@@ -19,16 +19,16 @@ export default function MediaPage() {
   const [open, setOpen] = useState(false)
   const [preview, setPreview] = useState<MediaAsset | null>(null)
   const assets = (data ?? []).filter((asset) => asset.kind === kind && asset.name.toLowerCase().includes(query.trim().toLowerCase()))
-  return <div className="space-y-6">
+  return <div className="space-y-4 sm:space-y-6">
     <PageHeading title="Media library" description="Manage reusable listing covers and transparent product images."
       actions={<Button size="lg" onClick={() => setOpen(true)}><Upload />Upload image</Button>} />
     {error && <ErrorState error={error} retry={reload} />}
     <div className="flex flex-col items-start justify-between gap-3 sm:flex-row">
-      <Tabs value={kind} onValueChange={(value) => setKind(value as MediaKind)}>
-        <TabsList><TabsTrigger value="listing">Listing covers</TabsTrigger><TabsTrigger value="hero">Hero images</TabsTrigger></TabsList>
+      <Tabs className="w-full sm:w-auto" value={kind} onValueChange={(value) => setKind(value as MediaKind)}>
+        <TabsList className="grid h-auto w-full grid-cols-2"><TabsTrigger className="min-h-11 lg:min-h-8" value="listing">Listing covers</TabsTrigger><TabsTrigger className="min-h-11 lg:min-h-8" value="hero">Hero images</TabsTrigger></TabsList>
       </Tabs>
-      <label className="relative w-full sm:max-w-[270px]"><Search className="absolute left-3 top-3 size-4 text-muted-foreground" />
-        <Input aria-label="Search images" value={query} onChange={(e) => setQuery(e.target.value)} className="pl-9" placeholder="Search images" />
+      <label className="relative w-full sm:max-w-[270px]"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input aria-label="Search images" type="search" value={query} onChange={(e) => setQuery(e.target.value)} className="pl-9" placeholder="Search images" />
       </label>
     </div>
     <p className="text-sm text-muted-foreground">{kind === "hero" ? "Product hero files require a transparent background in PNG or WebP format." : "These images are used on the product cards in the storefront."}</p>
@@ -42,8 +42,8 @@ export default function MediaPage() {
     </div> : <EmptyState title="No images found" description="Upload a new image or clear the search." />}
     {open && <MediaPicker open={open} onOpenChange={(value) => { setOpen(value); if (!value) reload() }} kind={kind} onSelect={() => reload()} />}
     <Dialog open={Boolean(preview)} onOpenChange={(value) => { if (!value) setPreview(null) }}>
-      <DialogContent className="w-[calc(100%-24px)] max-w-xl rounded-xl">
-        <DialogHeader><DialogTitle className="break-all pr-5">{preview?.name}</DialogTitle><DialogDescription>{preview?.width} × {preview?.height} · {preview?.mime}</DialogDescription></DialogHeader>
+      <DialogContent className="aura-admin-dialog w-[calc(100%-24px)] max-w-xl rounded-xl max-sm:p-4">
+        <DialogHeader className="pr-9 text-left sm:pr-5"><DialogTitle className="break-all">{preview?.name}</DialogTitle><DialogDescription>{preview?.width} × {preview?.height} · {preview?.mime}</DialogDescription></DialogHeader>
         {preview && <ImagePreview source={preview.path} name={preview.name} kind={preview.kind} fullSize className="max-h-[56svh] min-h-48 aspect-square" />}
       </DialogContent>
     </Dialog>
