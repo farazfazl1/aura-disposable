@@ -52,6 +52,84 @@
   --accent-foreground: 153 25% 19%;
   --ring: 158 27% 38%;
   --radius: 0.65rem;
+  --aura-admin-nav-height: calc(4rem + env(safe-area-inset-bottom, 0px));
+}
+
+html:has(.aura-admin) {
+  scroll-behavior: auto;
+  scroll-padding-block-start: 4rem;
+}
+
+body:has(.aura-admin) {
+  overflow-x: clip;
+}
+
+@media (max-width: 1023px) {
+  html:has(.aura-admin) {
+    scroll-padding-block-start: 3.5rem;
+    scroll-padding-block-end: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+  }
+  html:has(#aura-product-form) {
+    scroll-padding-block-end: calc(8.25rem + env(safe-area-inset-bottom, 0px));
+  }
+  .aura-admin-mobile-nav {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .aura-admin-content {
+    padding-bottom: calc(var(--aura-admin-nav-height) + 1.25rem);
+  }
+  .aura-admin input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="color"]),
+  .aura-admin [role="combobox"],
+  .aura-admin-dialog input:not([type="file"]),
+  .aura-admin-dialog [role="combobox"] {
+    min-height: 2.75rem;
+  }
+  .aura-admin input:not([type="color"]),
+  .aura-admin textarea,
+  .aura-admin-dialog input,
+  .aura-admin-dialog textarea {
+    font-size: 16px;
+  }
+  .aura-admin-select [role="option"] {
+    min-height: 2.75rem;
+  }
+  body:has(.aura-admin) li:has(> [toast-close]) {
+    padding-right: 3.75rem;
+    border-radius: 0.75rem;
+  }
+  body:has(.aura-admin) [toast-close] {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    top: 50%;
+    right: 0.5rem;
+    transform: translateY(-50%);
+    opacity: 1;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  body:has(.aura-admin) .aura-toast-viewport {
+    bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
+  }
+  body:has(#aura-product-form) .aura-toast-viewport {
+    bottom: calc(8rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-width: 639px) {
+  body:has(.aura-admin) .aura-toast-viewport {
+    top: 3.5rem;
+  }
+  .aura-admin-dialog[role="dialog"] > button:last-child {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    top: 0.5rem;
+    right: 0.5rem;
+  }
 }
 
 .aura-admin-checkerboard {

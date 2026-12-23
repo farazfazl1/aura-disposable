@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { ArrowUpRight, Boxes, ChevronRight, Images, LayoutGrid, LogOut, ShoppingBag, UserRound } from "lucide-react"
+import { ArrowUpRight, Boxes, ChevronRight, Images, LayoutGrid, LogOut, ShoppingBag, UserRound, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -39,7 +39,7 @@ function AdminNavigation({ identity, onLogout }: { identity: AdminIdentity; onLo
     prefetch(initialAdminQuery(path, ""))
   }
   return <Sidebar collapsible="icon" className="border-sidebar-border">
-    <SidebarHeader className="gap-0 px-3 pt-7 pb-5 group-data-[collapsible=icon]:px-2">
+    <SidebarHeader className="flex-row items-center justify-between gap-1 px-3 pt-7 pb-5 group-data-[collapsible=icon]:px-2">
       <Link href="/admin-aura" prefetch={false} className="flex items-center gap-2.5 px-2 group-data-[collapsible=icon]:px-0" onClick={() => setOpenMobile(false)}>
         <div className="grid size-8 shrink-0 place-items-center rounded-lg border border-[#74978a]/60 bg-[#23483a] text-xl font-black text-[#d5eba9]">A</div>
         <div className="overflow-hidden group-data-[collapsible=icon]:hidden">
@@ -47,6 +47,7 @@ function AdminNavigation({ identity, onLogout }: { identity: AdminIdentity; onLo
           <div className="mt-1 text-[10px] font-medium tracking-wide text-[#bacdc2]">Store management</div>
         </div>
       </Link>
+      <Button type="button" variant="ghost" size="icon" aria-label="Close navigation" onClick={() => setOpenMobile(false)} className="size-11 shrink-0 text-[#ddebe2] hover:bg-[#27483c] hover:text-white lg:hidden"><X /></Button>
     </SidebarHeader>
     <SidebarContent className="px-2.5 group-data-[collapsible=icon]:px-2">
       <SidebarGroup className="p-0">
@@ -70,7 +71,7 @@ function AdminNavigation({ identity, onLogout }: { identity: AdminIdentity; onLo
     <SidebarFooter className="gap-3 px-3 pb-5 group-data-[collapsible=icon]:px-2">
       <SidebarMenu>
         <SidebarMenuItem>
-          <SidebarMenuButton asChild tooltip="View storefront" className="h-10 text-[#d1e4d8]">
+          <SidebarMenuButton asChild tooltip="View storefront" className="h-11 text-[#d1e4d8] lg:h-10">
             <Link href="/store" target="_blank" prefetch={false}><ArrowUpRight /><span>View storefront</span></Link>
           </SidebarMenuButton>
         </SidebarMenuItem>
@@ -82,11 +83,28 @@ function AdminNavigation({ identity, onLogout }: { identity: AdminIdentity; onLo
             <p className="truncate text-xs font-semibold">{identity.local ? "Local administrator" : "Administrator"}</p>
             <p className="truncate text-[11px] text-[#b8cec1]">{identity.local ? "Preview workspace" : identity.email}</p>
           </div>
-          {!identity.local && <Button variant="ghost" size="icon" onClick={onLogout} aria-label="Sign out" className="size-8 text-white"><LogOut className="size-4" /></Button>}
+          {!identity.local && <Button variant="ghost" size="icon" onClick={onLogout} aria-label="Sign out" className="size-11 text-white lg:size-8"><LogOut className="size-4" /></Button>}
         </div>
       </div>
     </SidebarFooter>
   </Sidebar>
+}
+
+function MobileNavigation() {
+  const pathname = usePathname()
+  const selected = activeNavigation(pathname)
+  return <nav aria-label="Mobile admin navigation" className="aura-admin-mobile-nav fixed inset-x-0 bottom-0 z-30 border-t border-[#dce5dc] bg-[#fffefa] lg:hidden">
+    <div className="mx-auto grid h-16 max-w-lg grid-cols-4 items-center gap-1 px-2">
+      {navigation.map((item) => {
+        const active = item.path === selected.path
+        return <Link key={item.path} href={item.path} prefetch={item.path === "/admin-aura/orders"}
+          aria-current={active ? "page" : undefined}
+          className={`flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-lg text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${active ? "bg-[#e6efdf] font-semibold text-[#17362d]" : "text-[#586b60] hover:bg-[#f0f4ec]"}`}>
+          <item.icon className="size-[21px]" aria-hidden="true" />{item.title}
+        </Link>
+      })}
+    </div>
+  </nav>
 }
 
 function Login({ onLogin, message }: { onLogin: (identity: AdminSession) => void; message: string }) {
@@ -102,7 +120,7 @@ function Login({ onLogin, message }: { onLogin: (identity: AdminSession) => void
     catch (failure) { setError((failure as Error).message) }
     finally { setBusy(false); setPassword("") }
   }
-  return <main className="grid min-h-screen place-items-center bg-[#edf1ea] p-5">
+  return <main className="aura-admin grid min-h-svh place-items-center bg-[#edf1ea] p-4 sm:p-5">
     <Card className="w-full max-w-[410px] rounded-2xl border-[#d6dfd6] shadow-lg">
       <CardHeader className="space-y-3 pb-5">
         <span className="text-xl font-black tracking-tighter text-[#17362d]">AURA</span>
@@ -114,8 +132,8 @@ function Login({ onLogin, message }: { onLogin: (identity: AdminSession) => void
           <div className="space-y-2"><Label htmlFor="admin-email">Email</Label><Input id="admin-email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></div>
           <div className="space-y-2"><Label htmlFor="admin-password">Password</Label><Input id="admin-password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></div>
           {error && <ErrorState error={error} />}
-          <Button className="w-full" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</Button>
-          <Button variant="outline" asChild className="w-full"><Link href="/" prefetch={false}>Back to storefront</Link></Button>
+          <Button className="h-11 w-full" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</Button>
+          <Button variant="outline" asChild className="h-11 w-full"><Link href="/" prefetch={false}>Back to storefront</Link></Button>
         </form>
       </CardContent>
     </Card>
@@ -149,20 +167,21 @@ export default function AdminShell({ children }: { children: ReactNode }) {
         catch (failure) { setLogoutError((failure as Error).message) }
       }} />
       <SidebarInset className="min-w-0 bg-[#f7f8f4]">
-        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-3 border-b bg-[#fffefa]/95 px-4 backdrop-blur md:px-8">
+        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b bg-[#fffefa]/95 px-3 backdrop-blur sm:px-5 lg:h-16 lg:px-8">
           <div className="flex min-w-0 items-center gap-2 text-sm">
-            <SidebarTrigger aria-label="Toggle navigation" />
+            <SidebarTrigger aria-label="Toggle navigation" className="size-11 lg:size-9" />
             <span className="h-5 w-px bg-border" />
-            <Link href="/admin-aura" prefetch={false} className="hidden text-muted-foreground sm:inline">Admin</Link>
-            <ChevronRight className="hidden size-4 text-muted-foreground sm:block" />
-            <Link href={current.path} prefetch={false} className="truncate font-medium">{current.title}</Link>
+            <Link href="/admin-aura" prefetch={false} className="inline-flex min-h-11 items-center text-xs font-semibold text-[#547065] sm:text-sm lg:min-h-0">AURA</Link>
+            <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+            <Link href={current.path} prefetch={false} className="flex min-h-11 min-w-0 items-center font-medium lg:min-h-0"><span className="truncate">{current.title}</span></Link>
           </div>
           {identity.local && <span className="inline-flex items-center gap-1.5 rounded-full border border-[#d5decf] bg-[#edf3e6] px-2.5 py-1 text-[11px] font-medium text-[#426139]"><span className="size-1.5 rounded-full bg-[#668746]" />Local preview</span>}
         </header>
-        <div className="mx-auto w-full max-w-[1450px] px-4 py-6 sm:px-7 md:px-9 md:py-9">
+        <div className="aura-admin-content mx-auto w-full max-w-[1450px] px-3 pt-5 sm:px-6 lg:px-8 lg:py-8">
           {logoutError && <ErrorState error={logoutError} />}
           {children}
         </div>
+        <MobileNavigation />
       </SidebarInset>
     </SidebarProvider>
     </AdminQueryProvider>

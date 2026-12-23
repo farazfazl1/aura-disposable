@@ -72,13 +72,13 @@ export function MediaPicker({ open, onOpenChange, kind, onSelect, gradient, defa
     onOpenChange(nextOpen)
   }
   return <Dialog open={open} onOpenChange={close}>
-    <DialogContent className="max-h-[90svh] w-[calc(100%-24px)] max-w-[760px] overflow-y-auto rounded-xl">
-      <DialogHeader className="text-left">
+    <DialogContent className="aura-admin-dialog max-h-[90svh] w-[calc(100%-24px)] max-w-[760px] overflow-y-auto rounded-xl max-sm:gap-3 max-sm:p-4">
+      <DialogHeader className="pr-9 text-left sm:pr-5">
         <DialogTitle>{kind === "hero" ? "Product hero image" : "Listing cover"}</DialogTitle>
         <DialogDescription>{kind === "hero" ? HERO_IMAGE_GUIDE : LISTING_IMAGE_GUIDE}</DialogDescription>
       </DialogHeader>
       <Tabs value={tab} onValueChange={(value) => { setTab(value as "upload" | "library"); setError("") }}>
-        <TabsList className="grid w-full grid-cols-2"><TabsTrigger value="upload">Upload image</TabsTrigger><TabsTrigger value="library">Media library</TabsTrigger></TabsList>
+        <TabsList className="grid h-auto w-full grid-cols-2"><TabsTrigger className="min-h-11 sm:min-h-8" value="upload">Upload image</TabsTrigger><TabsTrigger className="min-h-11 sm:min-h-8" value="library">Media library</TabsTrigger></TabsList>
         <TabsContent value="upload" className="mt-4 space-y-3">
           <input ref={inputRef} type="file" aria-label={kind === "hero" ? "Select transparent hero image" : "Select listing cover"} accept={kind === "hero" ? "image/png,image/webp" : "image/jpeg,image/png,image/webp"} className="sr-only" onChange={(event) => {
             chooseFile(event.target.files?.[0]); event.target.value = ""
@@ -91,14 +91,14 @@ export function MediaPicker({ open, onOpenChange, kind, onSelect, gradient, defa
               <div><p className="mb-1.5 text-xs font-medium text-muted-foreground">{kind === "hero" ? "Transparency preview" : "Listing preview"}</p><ImagePreview kind={kind} source={selected?.path ?? previewUrl ?? undefined} name={file?.name ?? selected?.name ?? "Selected image"} className="h-52" /></div>
               {kind === "hero" && gradient && <div><p className="mb-1.5 text-xs font-medium text-muted-foreground">Product background</p><ImagePreview kind="hero" gradient={gradient} source={selected?.path ?? previewUrl ?? undefined} name="Preview against product theme" className="h-52" /></div>}
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span className="min-w-0 max-w-[70%] truncate font-medium">{file?.name ?? selected?.name}</span><Button variant="outline" type="button" size="sm" onClick={() => inputRef.current?.click()} disabled={busy}>Choose another</Button></div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span className="min-w-0 max-w-[70%] truncate font-medium">{file?.name ?? selected?.name}</span><Button variant="outline" type="button" size="sm" className="h-11 sm:h-9" onClick={() => inputRef.current?.click()} disabled={busy}>Choose another</Button></div>
           </>}
           {error && <ErrorState error={error} />}
           {selected && !file && <div className="flex items-center gap-2 rounded-lg bg-[#e5f3e8] p-3 text-xs text-[#216745]"><CheckCircle2 className="size-4 shrink-0" />Image validated. Select it to use in your product.</div>}
-          {file && <Button onClick={upload} disabled={busy}>{busy ? <><Loader2 className="animate-spin" />Checking image…</> : <><UploadCloud />Upload image</>}</Button>}
+          {file && <Button className="h-11 w-full sm:h-10 sm:w-auto" onClick={upload} disabled={busy}>{busy ? <><Loader2 className="animate-spin" />Checking image…</> : <><UploadCloud />Upload image</>}</Button>}
         </TabsContent>
         <TabsContent value="library" className="mt-4 space-y-3">
-          <Input aria-label="Search media" placeholder="Search images" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <Input aria-label="Search media" type="search" placeholder="Search images" value={search} onChange={(e) => setSearch(e.target.value)} />
           {loadError && <ErrorState error={loadError} retry={reload} />}
           {loading && !assets ? <LoadingState /> : visible.length === 0 ? <EmptyState title="No images found" description="Upload an image to add it to your library." /> : <div className="grid max-h-[360px] grid-cols-2 gap-3 overflow-y-auto pr-1 sm:grid-cols-3">
             {visible.map((asset) => <button key={asset.key} type="button" className={cn("rounded-lg border p-2 text-left transition-shadow hover:border-[#698d78]", selected?.key === asset.key && "border-[#42644f] ring-2 ring-[#42644f]/30")}
@@ -110,7 +110,7 @@ export function MediaPicker({ open, onOpenChange, kind, onSelect, gradient, defa
           </div>}
         </TabsContent>
       </Tabs>
-      <DialogFooter className="gap-2 border-t pt-3">
+      <DialogFooter className="sticky bottom-0 z-10 grid grid-cols-2 gap-2 border-t bg-background pt-3 [&>*]:h-11 sm:static sm:flex sm:[&>*]:h-10">
         <Button type="button" variant="outline" onClick={() => close(false)} disabled={busy}>Cancel</Button>
         <Button type="button" disabled={!selected || busy} onClick={() => { if (selected) { onSelect(selected); close(false) } }}>Use image</Button>
       </DialogFooter>
@@ -123,8 +123,8 @@ export function MediaField({ kind, value, onChange, label, gradient }: {
 }) {
   const [open, setOpen] = useState(false)
   return <div className="space-y-2.5">
-    <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold">{label}</p>
-      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>{value ? "Change image" : "Choose image"}</Button>
+    <div className="flex flex-wrap items-center justify-between gap-2"><p className="min-w-0 break-words text-sm font-semibold [overflow-wrap:anywhere]">{label}</p>
+      <Button type="button" variant="outline" size="sm" className="h-11 shrink-0 lg:h-9" onClick={() => setOpen(true)}>{value ? "Change image" : "Choose image"}</Button>
     </div>
     <p className="text-xs leading-relaxed text-muted-foreground">{kind === "hero" ? HERO_IMAGE_GUIDE : LISTING_IMAGE_GUIDE}</p>
     <button type="button" onClick={() => setOpen(true)} className="block w-full text-left" aria-label={`Choose ${label.toLowerCase()}`}>

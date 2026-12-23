@@ -16,12 +16,12 @@ import { deliveryStatuses, isPaymentTestOrder, ORDER_PAGE_SIZE, orderTotal, pars
 import { formatCheckoutAddress } from "@/lib/checkout-address"
 import { cn } from "@/lib/utils"
 
-function OrderStatusSelect({ order, update, busy }: { order: PurchaseRequest; update: (status: DeliveryStatus) => void; busy: boolean }) {
+function OrderStatusSelect({ order, update, busy, className }: { order: PurchaseRequest; update: (status: DeliveryStatus) => void; busy: boolean; className?: string }) {
   if (isPaymentTestOrder(order)) return <DeliveryBadge order={order} />
   const status = order.status ?? "pending"
   return <Select disabled={busy} value={status} onValueChange={(value) => update(value as DeliveryStatus)}>
-    <SelectTrigger aria-label={`Delivery status for ${order.name}`} className={cn("h-9 w-[154px] border-transparent text-xs font-medium", deliveryStatusColors[status])}><SelectValue /></SelectTrigger>
-    <SelectContent>
+    <SelectTrigger aria-label={`Delivery status for ${order.name}`} className={cn("h-9 w-[154px] border-transparent text-xs font-medium", deliveryStatusColors[status], className)}><SelectValue /></SelectTrigger>
+    <SelectContent className="aura-admin-select">
       {deliveryStatuses.map((status) => <SelectItem key={status} value={status}>{deliveryLabels[status]}</SelectItem>)}
     </SelectContent>
   </Select>
@@ -66,8 +66,8 @@ function OrderDetails({ order, close, update, busy }: { order: PurchaseRequest; 
     toast(copied ? { title: "Address copied" } : { title: "Unable to copy the address", description: "Select the address text to copy it manually.", variant: "destructive" })
   }
   return <Dialog open onOpenChange={(open) => { if (!open) close() }}>
-    <DialogContent className="max-h-[90svh] w-[calc(100%-24px)] max-w-[700px] overflow-y-auto rounded-xl">
-      <DialogHeader className="text-left">
+    <DialogContent className="aura-admin-dialog max-h-[90svh] w-[calc(100%-24px)] max-w-[700px] overflow-y-auto rounded-xl max-sm:gap-3 max-sm:p-4">
+      <DialogHeader className="pr-9 text-left sm:pr-5">
         <DialogTitle>{paymentTest ? "Live payment test" : basket ? "Basket order" : "Purchase request"}</DialogTitle>
         <DialogDescription className="break-words">{order.product_name}</DialogDescription>
       </DialogHeader>
@@ -79,7 +79,7 @@ function OrderDetails({ order, close, update, busy }: { order: PurchaseRequest; 
         <div className="min-w-0 space-y-3">
           <div>
             <p className="text-xs text-muted-foreground">Customer</p>
-            <p className="mt-1 font-semibold">{order.name}</p>
+            <p className="mt-1 break-words font-semibold">{order.name}</p>
           </div>
           <div>
             <p className="text-xs text-muted-foreground">Email</p>
@@ -105,10 +105,10 @@ function OrderDetails({ order, close, update, busy }: { order: PurchaseRequest; 
             </dl> : <p className="mt-1 break-words font-medium">{address || "—"}</p>}
           </div>
           {!paymentTest && address && <div className="flex flex-wrap gap-2">
-            <Button asChild size="sm" variant="outline">
+            <Button asChild size="sm" variant="outline" className="h-11 sm:h-9">
               <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`} target="_blank" rel="noreferrer"><ExternalLink />Open in Maps</a>
             </Button>
-            <Button size="sm" variant="outline" onClick={copyAddress}><Copy />Copy address</Button>
+            <Button size="sm" variant="outline" className="h-11 sm:h-9" onClick={copyAddress}><Copy />Copy address</Button>
           </div>}
         </div>
         {order.paykings_transaction_id && <div className="grid gap-3 border-t pt-3 sm:col-span-2 sm:grid-cols-2">
@@ -120,8 +120,8 @@ function OrderDetails({ order, close, update, busy }: { order: PurchaseRequest; 
         <h3 className="font-semibold">Order items</h3>
         <div className="rounded-lg border divide-y">
           {basket.items.map((item, index) => <div key={index} className="flex items-start justify-between gap-4 p-3 text-sm">
-            <div><p className="font-medium">{item.quantity} × {item.name}</p><p className="text-xs text-muted-foreground">{item.format}{item.color ? ` · ${item.color}` : ""}{item.discountPercent !== undefined && item.discountPercent !== null ? ` · ${item.discountPercent}% off` : ""}</p></div>
-            <span className="font-medium tabular-nums">{currency.format(item.lineTotal)}</span>
+            <div className="min-w-0"><p className="break-words font-medium">{item.quantity} × {item.name}</p><p className="text-xs text-muted-foreground">{item.format}{item.color ? ` · ${item.color}` : ""}{item.discountPercent !== undefined && item.discountPercent !== null ? ` · ${item.discountPercent}% off` : ""}</p></div>
+            <span className="shrink-0 font-medium tabular-nums">{currency.format(item.lineTotal)}</span>
           </div>)}
         </div>
         <div className="ml-auto space-y-2 text-sm sm:max-w-xs">
@@ -141,7 +141,7 @@ function OrderDetails({ order, close, update, busy }: { order: PurchaseRequest; 
       </div>}
       {!paymentTest && <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
         <p className="text-sm font-semibold">Delivery status</p>
-        <OrderStatusSelect order={order} update={update} busy={busy} />
+        <OrderStatusSelect order={order} update={update} busy={busy} className="h-11 w-full sm:h-9 sm:w-[154px]" />
       </div>}
     </DialogContent>
   </Dialog>
@@ -188,48 +188,77 @@ export default function Orders({ initialStatus }: { initialStatus?: string }) {
     }
     finally { setBusy(false) }
   }
-  return <div className="space-y-6">
-    <PageHeading title="Orders" description="Manage purchase requests, PayKings payments and deliveries."
+  return <div className="space-y-4 sm:space-y-6">
+    <PageHeading title="Orders" description="Review payments and update delivery status."
       actions={<Button variant="outline" onClick={reload} disabled={loading}><RefreshCw className={loading ? "animate-spin" : ""} />Refresh</Button>} />
     {error && <ErrorState error={error} retry={reload} />}{actionError && <ErrorState error={actionError} />}
     <Card className="overflow-hidden rounded-xl shadow-none">
-      <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
-        <label className="relative min-w-0 flex-1"><Search className="absolute left-3 top-3 size-4 text-muted-foreground" />
-          <Input aria-label="Search orders" className="pl-9" placeholder="Search customer, product or reference" value={search} onChange={(e) => setSearch(e.target.value)} />
+      <div className="grid grid-cols-1 gap-2 p-3 min-[360px]:grid-cols-2 md:grid-cols-[minmax(0,1fr)_175px_156px] md:items-center md:gap-3 md:p-4">
+        <label className="relative min-w-0 min-[360px]:col-span-2 md:col-span-1"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input aria-label="Search orders" type="search" className="pl-9" placeholder="Search orders" value={search} onChange={(e) => setSearch(e.target.value)} />
         </label>
         <Select value={status} onValueChange={(value) => { setStatus(value as OrderFilter["status"]); setPage(1) }}>
-          <SelectTrigger aria-label="Delivery filter" className="sm:w-[175px]"><SelectValue /></SelectTrigger>
-          <SelectContent><SelectItem value="all">All deliveries</SelectItem>{deliveryStatuses.map((value) => <SelectItem key={value} value={value}>{deliveryLabels[value]}</SelectItem>)}</SelectContent>
+          <SelectTrigger aria-label="Delivery filter" className="w-full"><SelectValue /></SelectTrigger>
+          <SelectContent className="aura-admin-select"><SelectItem value="all">All deliveries</SelectItem>{deliveryStatuses.map((value) => <SelectItem key={value} value={value}>{deliveryLabels[value]}</SelectItem>)}</SelectContent>
         </Select>
         <Select value={payment} onValueChange={(value) => { setPayment(value as OrderFilter["payment"]); setPage(1) }}>
-          <SelectTrigger aria-label="Payment filter" className="sm:w-[156px]"><SelectValue /></SelectTrigger>
-          <SelectContent><SelectItem value="all">All payments</SelectItem><SelectItem value="paid">Paid</SelectItem><SelectItem value="manual">On delivery</SelectItem></SelectContent>
+          <SelectTrigger aria-label="Payment filter" className="w-full"><SelectValue /></SelectTrigger>
+          <SelectContent className="aura-admin-select"><SelectItem value="all">All payments</SelectItem><SelectItem value="paid">Paid</SelectItem><SelectItem value="manual">On delivery</SelectItem></SelectContent>
         </Select>
       </div>
-      {!data && loading ? <LoadingState /> : !data?.orders.length ? <div className="p-4"><EmptyState title="No matching orders" description="Try changing your search or filters." /></div> : <Table>
-        <TableHeader><TableRow className="bg-[#f2f5ef] hover:bg-[#f2f5ef]">
-          <TableHead className="pl-4">Customer / Order</TableHead><TableHead>Payment</TableHead><TableHead>Delivery</TableHead><TableHead>Date</TableHead><TableHead className="text-right">Total</TableHead><TableHead className="w-[98px] pr-4 text-right">Actions</TableHead>
-        </TableRow></TableHeader>
-        <TableBody>{data.orders.map((order) => <TableRow key={order.id}>
-          <TableCell className="min-w-[155px] max-w-[240px] pl-4"><button className="text-left font-semibold hover:underline" onClick={() => setDetail(order.id)}>{order.name}</button><p className="mt-1 truncate text-xs text-muted-foreground">{order.product_name}</p></TableCell>
-          <TableCell><PaymentBadge order={order} /></TableCell>
-          <TableCell><OrderStatusSelect order={order} busy={busy} update={(value) => void mutate(order.id, value)} /></TableCell>
-          <TableCell className="whitespace-nowrap text-xs text-muted-foreground"><time dateTime={order.created_at}>
-            {shortDate(order.created_at)}<span className="mt-1 block">{new Date(order.created_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</span>
-          </time></TableCell>
-          <TableCell className="whitespace-nowrap text-right font-medium tabular-nums">{currency.format(orderTotal(order))}</TableCell>
-          <TableCell><div className="flex items-center justify-end gap-1"><Button variant="ghost" size="icon" className="size-8" onClick={() => setDetail(order.id)} aria-label={`View order for ${order.name}`}><Eye /></Button><Button variant="ghost" size="icon" className="size-8 text-red-600" disabled={busy} onClick={() => setRemove(order)} aria-label={`Remove order for ${order.name}`}><Trash2 /></Button></div></TableCell>
-        </TableRow>)}</TableBody>
-      </Table>}
+      {!data && loading ? <LoadingState /> : !data?.orders.length ? <div className="p-4"><EmptyState title="No matching orders" description="Try changing your search or filters." /></div> : <>
+        <div className="grid gap-3 border-t bg-[#f7f8f4] p-3 md:grid-cols-2 xl:hidden">
+          {data.orders.map((order) => <article key={order.id} className="min-w-0 space-y-3 rounded-xl border bg-white p-3.5">
+            <div className="flex items-start justify-between gap-3">
+              <div data-private-order className="min-w-0 flex-1">
+                <h2 className="break-words text-base font-semibold leading-tight">{order.name}</h2>
+                <p className="mt-1 line-clamp-2 break-words text-xs leading-5 text-muted-foreground">{order.product_name}</p>
+              </div>
+              <span className="shrink-0 text-base font-semibold tabular-nums text-[#17362d]">{currency.format(orderTotal(order))}</span>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <PaymentBadge order={order} />
+              <time dateTime={order.created_at} className="text-xs text-muted-foreground">{shortDate(order.created_at)}</time>
+            </div>
+            <div className="rounded-lg bg-[#f7f8f4] p-2.5">
+              {isPaymentTestOrder(order) ? <DeliveryBadge order={order} /> : <>
+                <p className="mb-1.5 text-xs font-medium text-muted-foreground">Delivery status</p>
+                <OrderStatusSelect order={order} busy={busy} update={(value) => void mutate(order.id, value)} className="h-11 w-full text-sm" />
+              </>}
+            </div>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" className="h-11 flex-1" onClick={() => setDetail(order.id)} aria-label={`View order for ${order.name}`}><Eye />Order details</Button>
+              <Button variant="ghost" size="icon" className="size-11 shrink-0 text-red-700" disabled={busy} onClick={() => setRemove(order)} aria-label={`Remove order for ${order.name}`}><Trash2 /></Button>
+            </div>
+          </article>)}
+        </div>
+        <div className="hidden xl:block">
+          <Table>
+            <TableHeader><TableRow className="bg-[#f2f5ef] hover:bg-[#f2f5ef]">
+              <TableHead className="pl-4">Customer / Order</TableHead><TableHead>Payment</TableHead><TableHead>Delivery</TableHead><TableHead>Date</TableHead><TableHead className="text-right">Total</TableHead><TableHead className="w-[98px] pr-4 text-right">Actions</TableHead>
+            </TableRow></TableHeader>
+            <TableBody>{data.orders.map((order) => <TableRow key={order.id}>
+              <TableCell className="min-w-[155px] max-w-[240px] pl-4"><button className="text-left font-semibold hover:underline" onClick={() => setDetail(order.id)}>{order.name}</button><p className="mt-1 truncate text-xs text-muted-foreground">{order.product_name}</p></TableCell>
+              <TableCell><PaymentBadge order={order} /></TableCell>
+              <TableCell><OrderStatusSelect order={order} busy={busy} update={(value) => void mutate(order.id, value)} /></TableCell>
+              <TableCell className="whitespace-nowrap text-xs text-muted-foreground"><time dateTime={order.created_at}>
+                {shortDate(order.created_at)}<span className="mt-1 block">{new Date(order.created_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</span>
+              </time></TableCell>
+              <TableCell className="whitespace-nowrap text-right font-medium tabular-nums">{currency.format(orderTotal(order))}</TableCell>
+              <TableCell><div className="flex items-center justify-end gap-1"><Button variant="ghost" size="icon" className="size-8" onClick={() => setDetail(order.id)} aria-label={`View order for ${order.name}`}><Eye /></Button><Button variant="ghost" size="icon" className="size-8 text-red-600" disabled={busy} onClick={() => setRemove(order)} aria-label={`Remove order for ${order.name}`}><Trash2 /></Button></div></TableCell>
+            </TableRow>)}</TableBody>
+          </Table>
+        </div>
+      </>}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t p-4 text-sm text-muted-foreground">
-        <span>{data?.total ?? 0} orders</span><div className="flex items-center gap-2"><Button variant="outline" size="icon" aria-label="Previous page" disabled={page === 1 || loading} onClick={() => setPage((p) => p - 1)}><ChevronLeft /></Button><span>Page {page} of {pages}</span><Button variant="outline" size="icon" aria-label="Next page" disabled={page >= pages || loading} onClick={() => setPage((p) => p + 1)}><ChevronRight /></Button></div>
+        <span>{data?.total ?? 0} orders</span><div className="flex items-center gap-2"><Button variant="outline" size="icon" className="size-11 xl:size-10" aria-label="Previous page" disabled={page === 1 || loading} onClick={() => setPage((p) => p - 1)}><ChevronLeft /></Button><span>Page {page} of {pages}</span><Button variant="outline" size="icon" className="size-11 xl:size-10" aria-label="Next page" disabled={page >= pages || loading} onClick={() => setPage((p) => p + 1)}><ChevronRight /></Button></div>
       </div>
     </Card>
     {selected && <OrderDetails order={selected} close={() => setDetail(null)} busy={busy} update={(value) => void mutate(selected.id, value)} />}
     <AlertDialog open={Boolean(remove)} onOpenChange={(open) => { if (!open && !busy) setRemove(null) }}>
-      <AlertDialogContent className="w-[calc(100%-24px)] rounded-xl">
+      <AlertDialogContent className="aura-admin-dialog w-[calc(100%-24px)] rounded-xl max-sm:p-4">
         <AlertDialogHeader><AlertDialogTitle>Remove this order?</AlertDialogTitle><AlertDialogDescription>This removes the purchase request for {remove?.name} from the order list.</AlertDialogDescription></AlertDialogHeader>
-        <AlertDialogFooter><AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel><AlertDialogAction disabled={busy} onClick={(event) => { event.preventDefault(); if (remove) void mutate(remove.id, "remove") }} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">{busy ? "Removing…" : "Remove order"}</AlertDialogAction></AlertDialogFooter>
+        <AlertDialogFooter className="gap-2 [&>*]:min-h-11"><AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel><AlertDialogAction disabled={busy} onClick={(event) => { event.preventDefault(); if (remove) void mutate(remove.id, "remove") }} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">{busy ? "Removing…" : "Remove order"}</AlertDialogAction></AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
   </div>

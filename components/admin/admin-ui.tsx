@@ -67,13 +67,13 @@ export function PaymentBadge({ order }: { order: PurchaseRequest }) {
   </span>
 }
 
-export function PageHeading({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
-  return <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+export function PageHeading({ title, description, actions, actionsClassName }: { title: string; description?: string; actions?: ReactNode; actionsClassName?: string }) {
+  return <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
     <div className="min-w-0">
-      <h1 className="break-words text-[28px] font-semibold leading-tight tracking-[-0.04em] sm:text-[32px]">{title}</h1>
-      {description && <p className="mt-1.5 text-sm leading-6 text-muted-foreground">{description}</p>}
+      <h1 className="break-words text-[26px] font-semibold leading-tight tracking-[-0.04em] sm:text-[32px]">{title}</h1>
+      {description && <p className="mt-1.5 text-sm leading-5 text-muted-foreground sm:leading-6">{description}</p>}
     </div>
-    {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+    {actions && <div className={cn("flex w-full shrink-0 flex-wrap items-center gap-2 [&>*]:min-h-11 [&>*]:flex-1 [&>*]:px-3 sm:w-auto sm:[&>*]:flex-none sm:[&>*]:px-4", actionsClassName)}>{actions}</div>}
   </div>
 }
 
