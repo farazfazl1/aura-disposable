@@ -11,9 +11,6 @@ export const BASE_UNIT_PRICE = 40
 // This promotion is applied after the quantity-based unit price is calculated.
 export const PERMANENT_DISCOUNT_PERCENT = 30
 
-// Orders must reach this final total after all quantity and permanent discounts.
-export const MINIMUM_ORDER_TOTAL = 160
-
 export const MAX_ORDER_QUANTITY = 1000
 
 // Wholesale volume tiers. Once the total order quantity reaches each threshold,
@@ -105,13 +102,10 @@ export function calculateBasketPricing(items: readonly PricingItem[]) {
   const totalCents = volumeSubtotalCents - discountCents
 
   const paymentTest = regularQuantity === 0 && sampleQuantity > 0
-  const merchandiseCents = totalCents - sampleQuantity * PAYMENT_SAMPLE_UNIT_PRICE * 100
-  const amountToMinimum = paymentTest ? 0 : Math.max(0, MINIMUM_ORDER_TOTAL * 100 - merchandiseCents) / 100
 
   return {
     regularQuantity,
     paymentTest,
-    amountToMinimum,
     lines,
     pricing: {
       quantity: regularQuantity + sampleQuantity,

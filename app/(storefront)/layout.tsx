@@ -4,15 +4,19 @@ import { CatalogProvider } from "@/components/CatalogProvider"
 import { CartProvider } from "@/components/cart/CartProvider"
 import BasketDrawer from "@/components/cart/BasketDrawer"
 import { readPublicCatalog } from "@/lib/server/catalog"
+import { readPublicStoreSettings } from "@/lib/server/store-settings"
 
 export default async function StorefrontLayout({ children }: { children: ReactNode }) {
   // Verification and payment status lookups can run during a catalog outage.
-  const catalog = await readPublicCatalog().catch(() => [])
+  const [catalog, settings] = await Promise.all([
+    readPublicCatalog().catch(() => []),
+    readPublicStoreSettings().catch(() => null),
+  ])
   return (
     <>
       <AgeGate />
       <div id="aura-site-shell">
-        <CatalogProvider initialProducts={catalog}>
+        <CatalogProvider initialProducts={catalog} initialSettings={settings}>
           <CartProvider>
             {children}
             <BasketDrawer />

@@ -13,6 +13,9 @@
     "@/lib/paykings-payment-test": "../../../lib/paykings-payment-test.ts",
     "@/lib/paykings-webhook": "../../../lib/paykings-webhook.ts",
     "@/lib/pricing": "../../../lib/pricing.ts",
+    "@/lib/store-settings": "../../../lib/store-settings.ts",
+    "@/lib/store-settings-db": "../../../lib/store-settings-db.ts",
+    "@/lib/store-settings-validation": "../../../lib/store-settings-validation.ts",
     "@/lib/storeCatalog": "../../../lib/storeCatalog.ts",
     "@supabase/supabase-js": "npm:@supabase/supabase-js@2.97.0",
     "zod": "npm:zod@3.24.1"

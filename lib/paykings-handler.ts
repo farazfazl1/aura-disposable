@@ -4,6 +4,7 @@ import { createPayKingsOrderId, submitPayKingsPayment } from "@/lib/paykings"
 import { calculateCheckoutTotal, noCheckoutCharges, type PayKingsCheckout, type PayKingsOrder, type PayKingsResult } from "@/lib/paykings-checkout"
 import { checkoutItemsSchema, orderCustomerSchema, orderSnapshot, quoteOrder } from "@/lib/order-quote"
 import type { StoreProduct } from "@/lib/storeCatalog"
+import type { StoreSettings } from "@/lib/store-settings"
 
 export type PayKingsReservation = {
   order_id: string
@@ -64,12 +65,13 @@ export async function readPayKingsCheckout(
 
 export async function startPayKingsCheckout(
   request: Request,
-  { checkout, apiKey, origin, orders, readProducts }: {
+  { checkout, apiKey, origin, orders, readProducts, readSettings }: {
     checkout: PayKingsCheckout
     apiKey?: string
     origin: string
     orders?: PayKingsOrders
     readProducts: () => Promise<StoreProduct[]>
+    readSettings: () => Promise<StoreSettings>
   },
 ) {
   if (request.headers.get("origin") !== origin) {
@@ -110,10 +112,11 @@ export async function startPayKingsCheckout(
   const deliveryAddress = typeof customer.address === "string" ? undefined : customer.address
   const cardAddress = billingAddress ?? deliveryAddress
   let catalog: StoreProduct[]
-  try { catalog = await readProducts() } catch {
-    return Response.json({ error: "The catalog is temporarily unavailable." }, { status: 503 })
+  let settings: StoreSettings
+  try { [catalog, settings] = await Promise.all([readProducts(), readSettings()]) } catch {
+    return Response.json({ error: "The catalog or checkout settings are temporarily unavailable." }, { status: 503 })
   }
-  const quote = quoteOrder(catalog, items)
+  const quote = quoteOrder(catalog, items, settings)
   if ("error" in quote) return Response.json({ error: quote.error }, { status: 400 })
   const totals = calculateCheckoutTotal(quote.pricing.totalCents, quote.paymentTest ? noCheckoutCharges : checkout.charges)
   // The existing payment ledger stores amount_cents as a PostgreSQL integer.

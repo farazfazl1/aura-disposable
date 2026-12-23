@@ -15,6 +15,8 @@ async function initialData(request: Request, access: AdminAccess): Promise<Admin
     let data: unknown
     if (path === "/media") {
       data = await (await import("@/lib/server/catalog-media")).listMedia(access)
+    } else if (path === "/settings") {
+      data = await (await import("@/lib/server/store-settings")).adminStoreSettings(access)
     } else {
       const { adminOverview, adminProducts, adminProduct, adminOrders } = await import("@/lib/server/admin-data")
       if (path === "/overview") data = await adminOverview(access)

@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { ArrowUpRight, Boxes, ChevronRight, Images, LayoutGrid, LogOut, ShoppingBag, UserRound, X } from "lucide-react"
+import { ArrowUpRight, Boxes, ChevronRight, Images, LayoutGrid, LogOut, Settings, ShoppingBag, UserRound, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -20,6 +20,7 @@ const navigation = [
   { title: "Orders", path: "/admin-aura/orders", icon: ShoppingBag },
   { title: "Products", path: "/admin-aura/products", icon: Boxes },
   { title: "Media", path: "/admin-aura/media", icon: Images },
+  { title: "Settings", path: "/admin-aura/settings", icon: Settings },
 ]
 
 function activeNavigation(pathname: string) {
@@ -94,7 +95,7 @@ function MobileNavigation() {
   const pathname = usePathname()
   const selected = activeNavigation(pathname)
   return <nav aria-label="Mobile admin navigation" className="aura-admin-mobile-nav fixed inset-x-0 bottom-0 z-30 border-t border-[#dce5dc] bg-[#fffefa] lg:hidden">
-    <div className="mx-auto grid h-16 max-w-lg grid-cols-4 items-center gap-1 px-2">
+    <div className="mx-auto grid h-16 max-w-lg grid-cols-5 items-center gap-1 px-2">
       {navigation.map((item) => {
         const active = item.path === selected.path
         return <Link key={item.path} href={item.path} prefetch={item.path === "/admin-aura/orders"}

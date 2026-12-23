@@ -5,6 +5,7 @@ import { readPayKingsCheckout, startPayKingsCheckout } from "@/lib/paykings-hand
 import { payKingsTestOrders } from "@/lib/paykings-test"
 import { isLocalPreview } from "@/lib/server/local-preview"
 import { readPublicCatalog } from "@/lib/server/catalog"
+import { readPublicStoreSettings } from "@/lib/server/store-settings"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -27,5 +28,6 @@ export function POST(request: NextRequest) {
     apiKey: process.env.PAYKINGS_TEST_API_KEY,
     orders: payKingsTestOrders,
     readProducts: readPublicCatalog,
+    readSettings: readPublicStoreSettings,
   })
 }

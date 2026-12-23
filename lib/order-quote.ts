@@ -1,6 +1,7 @@
 import { z } from "zod"
 import { deliveryAddressSchema, formatCheckoutAddress } from "@/lib/checkout-address"
-import { calculateBasketPricing, MAX_ORDER_QUANTITY, MINIMUM_ORDER_TOTAL } from "@/lib/pricing"
+import { calculateBasketPricing, MAX_ORDER_QUANTITY } from "@/lib/pricing"
+import { minimumOrderMessage, type StoreSettings } from "@/lib/store-settings"
 import {
   resolveVariant, productPriceCents, type StoreProduct,
 } from "@/lib/storeCatalog"
@@ -25,7 +26,7 @@ export type CheckoutItem = z.infer<typeof checkoutItemsSchema>[number]
 
 type QuoteError = { error: string }
 
-export function quoteOrder(catalog: readonly StoreProduct[], items: CheckoutItem[]) {
+export function quoteOrder(catalog: readonly StoreProduct[], items: CheckoutItem[], settings: StoreSettings) {
   const quantity = items.reduce((sum, item) => sum + item.quantity, 0)
   if (quantity > MAX_ORDER_QUANTITY) return { error: `An order can contain up to ${MAX_ORDER_QUANTITY} items.` } as QuoteError
 
@@ -44,7 +45,9 @@ export function quoteOrder(catalog: readonly StoreProduct[], items: CheckoutItem
     })
   }
   const quote = calculateBasketPricing(validated)
-  if (quote.amountToMinimum > 0) return { error: `The minimum order is $${MINIMUM_ORDER_TOTAL} after discounts.` } as QuoteError
+  if (!quote.paymentTest && quote.regularQuantity < settings.minimumOrderQuantity) {
+    return { error: minimumOrderMessage(settings.minimumOrderQuantity) } as QuoteError
+  }
   const lines = validated.map((item, index) => {
     const line = quote.lines[index]
     return {
