@@ -5,6 +5,8 @@ import { type MediaAsset, type ProductData, type ProductRecord, seedProducts, sl
 import { type DeliveryStatus, type OrderFilter, type PurchaseRequest, ORDER_PAGE_SIZE, isPaymentTestOrder } from "@/lib/admin-orders"
 import { AdminError } from "@/lib/server/admin-auth"
 import type { purchaseRequestFromSnapshot } from "@/lib/order-quote"
+import { DEFAULT_MINIMUM_ORDER_QUANTITY, type StoreSettingsUpdate } from "@/lib/store-settings"
+import { storeSettingsRecordSchema } from "@/lib/store-settings-validation"
 
 function demoOrders(): PurchaseRequest[] {
   const now = Date.now()
@@ -91,7 +93,14 @@ async function openPreviewDatabase() {
       );
       CREATE TABLE IF NOT EXISTS media (key TEXT PRIMARY KEY, record TEXT NOT NULL, bytes BLOB NOT NULL);
       CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, record TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS store_settings (
+        id INTEGER PRIMARY KEY CHECK (id = 1), minimum_order_quantity INTEGER NOT NULL CHECK (minimum_order_quantity BETWEEN 1 AND 1000),
+        revision INTEGER NOT NULL, updated_at TEXT NOT NULL
+      );
     `)
+    if (!database.prepare("SELECT id FROM store_settings WHERE id=1").get()) {
+      database.prepare("INSERT OR IGNORE INTO store_settings VALUES (1, ?, 1, ?)").run(DEFAULT_MINIMUM_ORDER_QUANTITY, new Date().toISOString())
+    }
     const hasSeed = (key: string) => Boolean(database.prepare("SELECT value FROM metadata WHERE key=?").get(key))
     if (!hasSeed("seeded") || !hasSeed("order_formats_seeded")) {
       database.exec("BEGIN IMMEDIATE")
@@ -130,6 +139,23 @@ async function withDatabase<T>(operation: (database: Awaited<ReturnType<typeof o
 
 function records<T>(rows: unknown[]) {
   return rows.map((row) => JSON.parse(String((row as { record: string }).record)) as T)
+}
+
+const localSettingsColumns = "minimum_order_quantity AS minimumOrderQuantity, revision, updated_at AS updatedAt"
+
+export async function localStoreSettings() {
+  return withDatabase((database) => storeSettingsRecordSchema.parse(database.prepare(
+    `SELECT ${localSettingsColumns} FROM store_settings WHERE id=1`,
+  ).get()))
+}
+
+export async function saveLocalStoreSettings(settings: StoreSettingsUpdate) {
+  return withDatabase((database) => {
+    const row = database.prepare(`UPDATE store_settings SET minimum_order_quantity=?, revision=revision+1, updated_at=?
+      WHERE id=1 AND revision=? RETURNING ${localSettingsColumns}`)
+      .get(settings.minimumOrderQuantity, new Date().toISOString(), settings.revision)
+    return row ? storeSettingsRecordSchema.parse(row) : null
+  })
 }
 
 export async function localProducts(publicOnly = false) {

@@ -6,6 +6,7 @@ export function initialAdminQuery(pathname: string, search: string): string | nu
   if (pathname === "/admin-aura") return "/overview"
   if (pathname === "/admin-aura/products") return "/products"
   if (pathname === "/admin-aura/media") return "/media"
+  if (pathname === "/admin-aura/settings") return "/settings"
   if (pathname === "/admin-aura/orders") {
     const status = new URLSearchParams(search).get("status")
     const delivery = deliveryStatuses.find((value) => value === status) ?? "all"

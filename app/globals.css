@@ -433,6 +433,34 @@ select {
   overflow-x: hidden;
 }
 
+html:has(.aura-minimum-order) {
+  --aura-order-bar-height: calc(3rem + env(safe-area-inset-bottom, 0px));
+  scroll-padding-block-end: var(--aura-order-bar-height);
+}
+
+#aura-site-shell:has(.aura-minimum-order) {
+  padding-block-end: var(--aura-order-bar-height);
+}
+
+.aura-minimum-order {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: var(--aura-order-bar-height);
+  padding: 0 1rem env(safe-area-inset-bottom, 0px);
+  border-top: 1px solid var(--aura-line);
+  background: var(--aura-surface);
+  color: var(--aura-ink);
+}
+
+body:has([aria-modal="true"], header nav[aria-label="Mobile"]) .aura-minimum-order {
+  visibility: hidden;
+}
+
 .aura-home-hero {
   position: relative;
   isolation: isolate;
@@ -614,7 +642,7 @@ select {
 .aura-age-badge {
   position: absolute;
   right: clamp(1rem, 3vw, 3rem);
-  bottom: clamp(1.35rem, 4vh, 3rem);
+  bottom: calc(clamp(1.35rem, 4vh, 3rem) + var(--aura-order-bar-height, 0px));
   z-index: 4;
   display: grid;
   place-items: center;
@@ -674,21 +702,30 @@ select {
   .aura-home-hero-inner { padding-inline: 2rem; }
 }
 
+@media (min-width: 768px) and (max-height: 767px) {
+  .aura-home-hero { min-height: 100svh; padding-block: 5.5rem 4.5rem; }
+  .aura-home-hero-inner { min-height: calc(100svh - 10rem); }
+  .aura-home-product-stage { min-height: 26rem; }
+  .aura-home-hero-title { font-size: clamp(3.75rem, min(7.6vw, 14svh), 8.5rem); }
+}
+
 @media (max-width: 767px) {
   .aura-home-hero {
-    min-height: auto;
+    height: calc(100svh - var(--aura-order-bar-height, 0px));
+    min-height: min-content;
     padding: 5.5rem 0 2.75rem;
     background: radial-gradient(circle at 50% 72%, rgba(255, 255, 255, 0.9) 0 13%, transparent 35%), linear-gradient(155deg, #fffefa 0%, #f7f6f2 48%, #e8eee8 100%);
   }
   .aura-home-hero::before { background-image: linear-gradient(180deg, transparent 46%, rgba(23, 32, 27, 0.055) 46.1%, transparent 46.2%); }
-  .aura-home-hero-inner { display: flex; min-height: 0; flex-direction: column; gap: 0.75rem; }
-  .aura-home-hero-copy { order: 2; width: 100%; max-width: 34rem; text-align: center; }
+  .aura-home-hero-inner { display: flex; height: 100%; min-height: min-content; flex-direction: column; justify-content: center; gap: 0.75rem; }
+  .aura-home-hero-copy { order: 2; flex: none; width: 100%; max-width: 34rem; text-align: center; }
   .aura-home-hero-eyebrow { justify-content: center; margin-bottom: 1.2rem; }
-  .aura-home-hero-title { align-items: center; font-size: clamp(3.25rem, 15.8vw, 5.25rem); line-height: 0.86; }
+  .aura-home-hero-title { align-items: center; font-size: clamp(2.75rem, min(15.8vw, 7.5svh), 5.25rem); line-height: 0.86; }
   .aura-home-hero-description { max-width: 30rem; margin: 1.15rem auto 0; font-size: 0.95rem; line-height: 1.65; }
   .aura-home-hero-actions { justify-content: center; margin-top: 1.25rem; }
-  .aura-home-product-stage { order: 1; width: min(100%, 34rem); height: 23rem; min-height: 0; margin-top: 0; }
-  .aura-home-product-disc { left: 50%; width: min(76vw, 21rem); }
+  /* Let the product image yield space to the copy and action above the fixed bar. */
+  .aura-home-product-stage { order: 1; flex: 1; width: min(100%, 34rem); height: auto; min-height: 10rem; max-height: 23rem; margin-top: 0; }
+  .aura-home-product-disc { left: 50%; width: auto; height: 88%; max-height: min(76vw, 21rem); }
   .aura-home-product-orbits { inset: 2% -2%; }
   .aura-home-product-orbit { left: 50%; }
   .aura-home-product-orbit-wide { width: 102%; height: 44%; }
@@ -696,10 +733,15 @@ select {
   .aura-age-badge { right: 1rem; bottom: 1.25rem; width: 3.25rem; }
 }
 
+@media (max-width: 767px) and (max-height: 740px) {
+  .aura-home-hero { padding-block: 4.75rem 2rem; }
+  .aura-home-hero-eyebrow { margin-bottom: 0.75rem; }
+  .aura-home-hero-description { margin-top: 0.75rem; }
+}
+
 @media (max-width: 420px) {
   .aura-home-hero-actions { gap: 0.35rem; }
   .aura-home-hero-primary { padding-inline: 1.3rem; }
-  .aura-home-product-stage { height: 22.5rem; }
 }
 
 .aura-operation-guide {
